@@ -1,15 +1,53 @@
 @import "tailwindcss";
 
-@layer base {
-  html, body, #root {
-    margin: 0;
-    padding: 0;
-    width: 100%;
-    height: 100%;
-    overflow: hidden;
-    touch-action: manipulation;
-    -webkit-touch-callout: none;
-    -webkit-user-select: none;
-    user-select: none;
+@theme {
+  --font-display: "Outfit", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-sindhi: "Noto Naskh Arabic", "Tahoma", "Arial", serif;
+}
+
+:root {
+  --bg-canvas: #F8F9FC;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #EEF1F8;
+  --border-subtle: #DFE4F0;
+  --text-primary: #14182B;
+  --text-secondary: #4E5673;
+  --accent-indigo: #4338CA;
+  --accent-coral: #F43F5E;
+  --accent-gold: #F59E0B;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  overflow-x: hidden;
+}
+
+h1, h2, h3, .font-display {
+  font-family: var(--font-display);
+}
+
+.font-sindhi {
+  font-family: var(--font-sindhi);
+  line-height: 1.9;
+  letter-spacing: 0;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Smooth safe-area padding for Android & iOS PWA standalone mode */
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }

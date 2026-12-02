@@ -1,111 +1,129 @@
 import React, { useState } from 'react';
-import { Download, Smartphone, Check, X, ShieldCheck } from 'lucide-react';
+import { Download, Smartphone, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import { UILanguageMode } from '../utils/uiLanguage';
 
-export const PWAInstallButton: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
+interface PWAInstallButtonProps {
+  compact?: boolean;
+  uiLanguage?: UILanguageMode;
+}
+
+export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
+  compact = false,
+  uiLanguage = 'bilingual',
+}) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
-  const [showIOSGuide, setShowIOSGuide] = useState(false);
-  const [showAndroidApkModal, setShowAndroidApkModal] = useState(false);
+  const [showGuide, setShowGuide] = useState(false);
+
+  const isSd = uiLanguage === 'sd';
 
   if (isInstalled) {
+    return null;
+  }
+
+  if (isInstallable) {
     return (
-      <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-bold font-mono">
-        <Check className="w-3.5 h-3.5" />
-        <span>APK / PWA INSTALLED</span>
-      </div>
+      <button
+        type="button"
+        onClick={install}
+        className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#4338CA] px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-[#3730A3] active:scale-[0.98] transition whitespace-nowrap shrink-0"
+      >
+        <Download className="h-4 w-4" />
+        <span className={isSd ? 'font-sindhi' : ''}>
+          {isSd
+            ? compact
+              ? 'ايپ'
+              : 'ايپ انسٽال ڪريو'
+            : compact
+            ? 'Install'
+            : 'Install App'}
+        </span>
+      </button>
     );
   }
 
   return (
     <>
       <button
-        id="pwa-install-app-btn"
-        onClick={() => {
-          if (isInstallable) {
-            install();
-          } else if (isIOS) {
-            setShowIOSGuide(true);
-          } else {
-            // Provide Android PWA APK installation helper
-            setShowAndroidApkModal(true);
-          }
-        }}
-        className={`flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-zinc-950 font-black tracking-wider uppercase transition-all shadow-lg shadow-emerald-500/20 active:scale-95 cursor-pointer ${
-          compact ? 'px-3 py-1.5 text-xs' : 'px-4 py-2.5 text-xs sm:text-sm'
-        }`}
+        type="button"
+        onClick={() => setShowGuide(true)}
+        className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#DFE4F0] bg-white px-3.5 py-2 text-xs font-semibold text-[#14182B] hover:bg-[#EEF1F8] active:scale-[0.98] transition whitespace-nowrap shrink-0"
+        title="How to install Sike's Grammar as Chrome / Android offline app"
       >
-        <Smartphone className="w-4 h-4" />
-        <span>{isInstallable ? 'Install Android App' : 'Install APK / PWA'}</span>
+        <Smartphone className="h-4 w-4 text-[#4338CA]" />
+        <span className={isSd ? 'font-sindhi' : ''}>
+          {isSd
+            ? compact
+              ? 'ايپ'
+              : 'آف لائين ايپ انسٽال ڪريو'
+            : compact
+            ? 'App'
+            : 'Install Offline App'}
+        </span>
       </button>
 
-      {/* Android / Chrome APK info dialog */}
-      {showAndroidApkModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-zinc-950 border border-zinc-800 p-6 text-zinc-100 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Smartphone className="w-5 h-5 text-emerald-400" />
-                <h3 className="font-bold text-sm tracking-wide">Install on Android / Chrome</h3>
-              </div>
-              <button
-                onClick={() => setShowAndroidApkModal(false)}
-                className="w-7 h-7 rounded-full flex items-center justify-center text-zinc-400 hover:text-white bg-zinc-900"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="space-y-2.5 text-xs text-zinc-300">
-              <div className="p-3 rounded-xl bg-zinc-900/80 border border-zinc-800 space-y-1.5">
-                <div className="font-semibold text-emerald-400 flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4" />
-                  <span>Offline WebAPK Verified</span>
+      {showGuide && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#14182B]/50 backdrop-blur-xs p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Install Sike's Grammar App"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-[#DFE4F0] bg-white p-6 shadow-xl">
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <img
+                  src="/pwa-192x192.png"
+                  alt="Sike's Grammar logo"
+                  className="h-12 w-12 rounded-xl border border-[#DFE4F0] object-cover"
+                />
+                <div>
+                  <h3 className={`font-display text-lg font-bold text-[#14182B] ${isSd ? 'font-sindhi' : ''}`}>
+                    {isSd ? 'سائيڪس گرامر انسٽال ڪريو' : "Install Sike's Grammar"}
+                  </h3>
+                  <p className={`text-xs text-[#4E5673] ${isSd ? 'font-sindhi' : ''}`}>
+                    {isSd
+                      ? 'اينڊرائيڊ، ڪروم ۽ آءِ او ايس تي آف لائين هلي ٿي'
+                      : 'Works offline on Android, Chrome & iOS'}
+                  </p>
                 </div>
-                <p className="text-zinc-400">
-                  Abdul Hussain Shooter includes offline caching and Web App Manifest ready for direct installation on Android, Chrome, and Vercel hosting.
-                </p>
               </div>
-
-              <div className="space-y-1 text-zinc-400 font-mono text-[11px]">
-                <div>1. Tap Chrome&apos;s menu (three dots <strong className="text-white">⋮</strong>)</div>
-                <div>2. Select <strong className="text-white">&ldquo;Add to Home screen&rdquo;</strong> or <strong className="text-white">&ldquo;Install App&rdquo;</strong></div>
-                <div>3. The game will run full-screen offline like an APK!</div>
-              </div>
-            </div>
-
-            <button
-              onClick={() => setShowAndroidApkModal(false)}
-              className="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-bold text-xs uppercase tracking-wider transition-colors"
-            >
-              Got it!
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* iOS Guide */}
-      {showIOSGuide && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-zinc-950 border border-zinc-800 p-6 text-zinc-100 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="font-bold text-sm">Install on iPhone / iPad</h3>
               <button
-                onClick={() => setShowIOSGuide(false)}
-                className="w-7 h-7 rounded-full flex items-center justify-center text-zinc-400 hover:text-white bg-zinc-900"
+                type="button"
+                onClick={() => setShowGuide(false)}
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#4E5673] hover:bg-[#EEF1F8]"
+                aria-label="Close install instructions"
               >
-                <X className="w-4 h-4" />
+                <X className="h-5 w-5" />
               </button>
             </div>
-            <p className="text-xs text-zinc-300 leading-relaxed">
-              1. Tap the <strong className="text-cyan-400">Share</strong> icon at the bottom of Safari.<br />
-              2. Scroll down and choose <strong className="text-cyan-400">Add to Home Screen</strong>.<br />
-              3. Launch &ldquo;AHShooter&rdquo; from your home screen for full-screen offline gameplay!
-            </p>
+
+            {isSd ? (
+              <ol dir="rtl" lang="sd" className="mt-4 space-y-2 text-sm text-[#4E5673] font-sindhi list-decimal pr-5 text-right">
+                <li>اينڊرائيڊ يا ڊيسڪٽاپ تي ڪروم مينيو (<strong>⋮</strong>) کوليو.</li>
+                <li><strong>Install app</strong> يا <strong>Add to Home screen</strong> چونڊيو.</li>
+                <li>انسٽال ٿيڻ کان پوءِ سڀ ماڊيول، رانديون ۽ سنڌي مترجم آف لائين هلندا.</li>
+              </ol>
+            ) : isIOS ? (
+              <ol className="mt-4 space-y-2 text-sm text-[#4E5673] list-decimal pl-5">
+                <li>Tap the <strong>Share</strong> icon in Safari’s toolbar.</li>
+                <li>Scroll down and choose <strong>Add to Home Screen</strong>.</li>
+                <li>Tap <strong>Add</strong> to launch offline like a native app.</li>
+              </ol>
+            ) : (
+              <ol className="mt-4 space-y-2 text-sm text-[#4E5673] list-decimal pl-5">
+                <li>In Chrome on Android or Desktop, open the browser menu (<strong>⋮</strong>) or address bar install icon.</li>
+                <li>Select <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li>
+                <li>Once cached, all 12 modules, games, word helper, and textbook translator run offline.</li>
+              </ol>
+            )}
+
             <button
-              onClick={() => setShowIOSGuide(false)}
-              className="w-full py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-bold uppercase tracking-wider"
+              type="button"
+              onClick={() => setShowGuide(false)}
+              className={`mt-5 w-full min-h-[44px] rounded-xl bg-[#4338CA] py-2.5 text-sm font-semibold text-white hover:bg-[#3730A3] transition ${isSd ? 'font-sindhi' : ''}`}
             >
-              Close
+              {isSd ? 'سمجهي ويس' : 'Got It'}
             </button>
           </div>
         </div>

@@ -1,248 +1,245 @@
-/**
- * @license
- * SPDX-License-Identifier: Apache-2.0
- */
-
-import React, { useState, useEffect } from 'react';
-import { TacticalLobby } from './components/TacticalLobby';
-import { LiveMatchViewport } from './components/LiveMatchViewport';
-import { InGameCombatHUD } from './components/InGameCombatHUD';
-import { SkinsModal } from './components/SkinsModal';
-import { SettingsModal } from './components/SettingsModal';
-import { EditNameModal } from './components/EditNameModal';
-import { GameSettings, OperatorSkin, GameMode } from './types';
-import { OPERATOR_SKINS } from './data/gameData';
-import { soundEngine } from './utils/audio';
-import { safeStorage } from './utils/storage';
-import { GENERATED_PLAYERS_POOL, AutoPlayer } from './data/autoPlayers';
-import { TACTICAL_AVATARS, TacticalAvatar } from './data/avatars';
-import { AvatarPickerModal } from './components/AvatarPickerModal';
-import { ModeSelectModal } from './components/ModeSelectModal';
+import { useState } from 'react';
+import { Sparkles } from 'lucide-react';
+import { AppShell } from './components/AppShell';
+import { OfflineIndicator } from './components/OfflineIndicator';
+import { WordHelperDrawer } from './components/WordHelperDrawer';
+import { AboutView } from './components/views/AboutView';
+import { DailyTestView } from './components/views/DailyTestView';
+import { DashboardView } from './components/views/DashboardView';
+import { GamesView } from './components/views/GamesView';
+import { LessonsView } from './components/views/LessonsView';
+import { MistakeNotebookView } from './components/views/MistakeNotebookView';
+import { ProgressView } from './components/views/ProgressView';
+import { TextbookLessonView } from './components/views/TextbookLessonView';
+import { TranslationArenaView } from './components/views/TranslationArenaView';
+import { WordBankView } from './components/views/WordBankView';
+import { WordHelperView } from './components/views/WordHelperView';
+import { getRankInfo, useStudentStore } from './store/useStudentStore';
+import { ActiveWordSelection, NavSection } from './types/grammar';
+import { lookupWordInContext } from './utils/wordHelperLookup';
 
 export default function App() {
-  const [screen, setScreen] = useState<'lobby' | 'matchmaking' | 'combat'>('lobby');
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [isSkinsOpen, setIsSkinsOpen] = useState(false);
-  const [isEditNameOpen, setIsEditNameOpen] = useState(false);
-  const [isAvatarPickerOpen, setIsAvatarPickerOpen] = useState(false);
-  const [isModeSelectOpen, setIsModeSelectOpen] = useState(false);
+  const [activeSection, setActiveSection] = useState<NavSection>('dashboard');
+  const [arenaMixedMode, setArenaMixedMode] = useState<boolean>(false);
+  const [wordSelection, setWordSelection] = useState<ActiveWordSelection | null>(null);
 
-  // Active Game Mode: Open World (Erangel Survival) vs 2v2 CQB Safehouse
-  const [gameMode, setGameMode] = useState<GameMode>(() => {
-    return (safeStorage.getItem('ahshooter_gamemode') as GameMode) || 'open_world';
-  });
+  const {
+    state,
+    streakBonusNotice,
+    awardActivity,
+    completeLesson,
+    addToWordBank,
+    toggleWordLearned,
+    removeWord,
+    recordMistake,
+    resolveMistake,
+    recordDailyTest,
+    setPlayerName,
+    saveTextbookLesson,
+    deleteTextbookLesson,
+    setUiLanguage,
+    saveCustomWordMeaning,
+    resetProgress,
+  } = useStudentStore();
 
-  const handleSelectGameMode = (mode: GameMode) => {
-    setGameMode(mode);
-    safeStorage.setItem('ahshooter_gamemode', mode);
-  };
+  const rankInfo = getRankInfo(state.xp);
+  const openMistakeCount = state.mistakes.filter((m) => !m.resolved).length;
 
-  // Active 2D Tactical Avatar
-  const [currentAvatar, setCurrentAvatar] = useState<TacticalAvatar>(() => {
-    const savedAvatarId = safeStorage.getItem('ahshooter_avatar');
-    const found = TACTICAL_AVATARS.find((a) => a.id === savedAvatarId);
-    return found || TACTICAL_AVATARS[0];
-  });
-
-  // Active 2v2 Operatives from 100+ Pool
-  const [teammate, setTeammate] = useState<AutoPlayer>(() => GENERATED_PLAYERS_POOL[0]);
-  const [enemyA, setEnemyA] = useState<AutoPlayer>(() => GENERATED_PLAYERS_POOL[1]);
-  const [enemyB, setEnemyB] = useState<AutoPlayer>(() => GENERATED_PLAYERS_POOL[2]);
-
-  // User Profile (Customizable Callsign & Flag)
-  const [userName, setUserName] = useState<string>(() => {
-    return safeStorage.getItem('ahshooter_username') || 'Ahmed';
-  });
-  const [userFlag, setUserFlag] = useState<string>(() => {
-    return safeStorage.getItem('ahshooter_flag') || '🇵🇰';
-  });
-
-  // Settings with Mobile Android defaults
-  const [settings, setSettings] = useState<GameSettings>(() => {
-    const saved = safeStorage.getItem('ahshooter_settings');
-    if (saved) {
-      try {
-        return JSON.parse(saved);
-      } catch {
-        // fallback
+  const handleTapWord = (word: string, sentence: string, lang: 'en' | 'sd') => {
+    setWordSelection((prev) => {
+      if (
+        prev &&
+        prev.token.toLowerCase() === word.toLowerCase() &&
+        prev.sentence === sentence
+      ) {
+        const nextStage = prev.stage < 4 ? ((prev.stage + 1) as 1 | 2 | 3 | 4) : 4;
+        return { ...prev, stage: nextStage };
       }
-    }
-    return {
-      sfxVolume: 0.7,
-      joystickSensitivity: 1.1,
-      aimAssist: true,
-      showAiLasers: true,
-      highContrastMinimap: true,
-      hapticFeedback: true,
-      controlMode: 'joystick',
-      autoTarget: true,
+
+      const { entry, phraseEntry } = lookupWordInContext(word, sentence, state.customDictionary);
+      return {
+        token: word,
+        sentence,
+        sentenceLang: lang,
+        phraseMatch: phraseEntry?.word,
+        stage: 1,
+        entry,
+        phraseEntry,
+      };
+    });
+  };
+
+  const handleSaveCustomMeaning = (word: string, sindhiMeaning: string, pos?: string) => {
+    saveCustomWordMeaning(word, sindhiMeaning, pos);
+    const updatedDict = {
+      ...state.customDictionary,
+      [word.trim().toLowerCase()]: {
+        sd: sindhiMeaning.trim(),
+        pos: pos?.trim() || 'Custom Word',
+      },
     };
-  });
-
-  // Skins
-  const [currentSkin, setCurrentSkin] = useState<OperatorSkin>(() => {
-    const savedSkinId = safeStorage.getItem('ahshooter_skin');
-    const found = OPERATOR_SKINS.find((s) => s.id === savedSkinId);
-    return found || OPERATOR_SKINS[0];
-  });
-
-  // High Score
-  const [highScore, setHighScore] = useState<number>(() => {
-    const saved = safeStorage.getItem('ahshooter_highscore');
-    return saved ? parseInt(saved, 10) : 18;
-  });
-
-  // Keep soundEngine in sync with volume
-  useEffect(() => {
-    soundEngine.setVolume(settings.sfxVolume);
-  }, [settings.sfxVolume]);
-
-  const handleUpdateSettings = (newSettings: GameSettings) => {
-    setSettings(newSettings);
-    safeStorage.setItem('ahshooter_settings', JSON.stringify(newSettings));
-  };
-
-  const handleSelectSkin = (skin: OperatorSkin) => {
-    setCurrentSkin(skin);
-    safeStorage.setItem('ahshooter_skin', skin.id);
-  };
-
-  const handleSelectAvatar = (avatar: TacticalAvatar) => {
-    setCurrentAvatar(avatar);
-    safeStorage.setItem('ahshooter_avatar', avatar.id);
-  };
-
-  const handleSaveName = (name: string, flag: string) => {
-    setUserName(name);
-    setUserFlag(flag);
-    safeStorage.setItem('ahshooter_username', name);
-    safeStorage.setItem('ahshooter_flag', flag);
-  };
-
-  const handleRecordKills = (kills: number) => {
-    if (kills > highScore) {
-      setHighScore(kills);
-      safeStorage.setItem('ahshooter_highscore', kills.toString());
-    }
-  };
-
-  // Auto-Matchmaking: picks 3 distinct operatives from the 120 auto-generated players pool
-  const handleAutoMatchmake = () => {
-    const total = GENERATED_PLAYERS_POOL.length;
-    const idxTeammate = Math.floor(Math.random() * total);
-    let idxEnemyA = Math.floor(Math.random() * total);
-    while (idxEnemyA === idxTeammate) {
-      idxEnemyA = Math.floor(Math.random() * total);
-    }
-    let idxEnemyB = Math.floor(Math.random() * total);
-    while (idxEnemyB === idxTeammate || idxEnemyB === idxEnemyA) {
-      idxEnemyB = Math.floor(Math.random() * total);
-    }
-
-    setTeammate(GENERATED_PLAYERS_POOL[idxTeammate]);
-    setEnemyA(GENERATED_PLAYERS_POOL[idxEnemyA]);
-    setEnemyB(GENERATED_PLAYERS_POOL[idxEnemyB]);
+    setWordSelection((prev) => {
+      if (!prev) return null;
+      const { entry, phraseEntry } = lookupWordInContext(prev.token, prev.sentence, updatedDict);
+      return {
+        ...prev,
+        entry,
+        phraseEntry,
+      };
+    });
   };
 
   return (
-    <div className="w-full min-h-screen bg-[#0b0f17] text-[#f1f5f9] overflow-hidden select-none font-sans">
-      {screen === 'lobby' ? (
-        <TacticalLobby
-          onStartGame={() => setScreen('matchmaking')}
-          onOpenSettings={() => setIsSettingsOpen(true)}
-          onOpenSkins={() => setIsSkinsOpen(true)}
-          onOpenEditName={() => setIsEditNameOpen(true)}
-          onOpenAvatarPicker={() => setIsAvatarPickerOpen(true)}
-          currentAvatar={currentAvatar}
-          currentSkin={currentSkin}
-          highScore={highScore}
-          userName={userName}
-          userFlag={userFlag}
-          controlMode={settings.controlMode}
-          onToggleControlMode={(mode) =>
-            handleUpdateSettings({ ...settings, controlMode: mode })
-          }
-          teammate={teammate}
-          enemyA={enemyA}
-          enemyB={enemyB}
-          onSelectTeammate={(player) => setTeammate(player)}
-          onSelectEnemyA={(player) => setEnemyA(player)}
-          onSelectEnemyB={(player) => setEnemyB(player)}
-          onAutoMatchmake={handleAutoMatchmake}
-          gameMode={gameMode}
-          onOpenModeSelect={() => setIsModeSelectOpen(true)}
-        />
-      ) : screen === 'matchmaking' ? (
-        <LiveMatchViewport
-          onBack={() => setScreen('lobby')}
-          onStartInfiltration={() => setScreen('combat')}
-          userName={userName}
-          userFlag={userFlag}
-          currentAvatar={currentAvatar}
-          currentSkin={currentSkin}
-          teammate={teammate}
-          enemyA={enemyA}
-          enemyB={enemyB}
-          onOpenSkins={() => setIsSkinsOpen(true)}
-        />
-      ) : (
-        <InGameCombatHUD
-          onBackToLobby={() => setScreen('lobby')}
-          settings={settings}
-          onUpdateSettings={handleUpdateSettings}
-          currentAvatar={currentAvatar}
-          operatorSkin={currentSkin}
-          onRecordKills={handleRecordKills}
-          userName={userName}
-          userFlag={userFlag}
-          teammate={teammate}
-          enemyA={enemyA}
-          enemyB={enemyB}
-          gameMode={gameMode}
-          onChangeGameMode={handleSelectGameMode}
-        />
+    <>
+      <AppShell
+        activeSection={activeSection}
+        onNavigate={(sec) => {
+          if (sec === 'arena') setArenaMixedMode(false);
+          setActiveSection(sec);
+        }}
+        xp={state.xp}
+        rankTitle={rankInfo.current.rank}
+        streak={state.streak}
+        mistakeCount={openMistakeCount}
+        uiLanguage={state.uiLanguage}
+        onChangeUiLanguage={setUiLanguage}
+      >
+        {activeSection === 'dashboard' && (
+          <DashboardView
+            student={state}
+            uiLanguage={state.uiLanguage}
+            onNavigate={(sec) => {
+              if (sec === 'arena') setArenaMixedMode(false);
+              setActiveSection(sec);
+            }}
+            onStartMixedTranslations={() => {
+              setArenaMixedMode(true);
+              setActiveSection('arena');
+            }}
+            onTapWord={handleTapWord}
+            activeToken={wordSelection?.token}
+          />
+        )}
+
+        {activeSection === 'lessons' && (
+          <LessonsView
+            student={state}
+            onCompleteLesson={completeLesson}
+            onAward={awardActivity}
+            onRecordMistake={recordMistake}
+            onTapWord={handleTapWord}
+            activeToken={wordSelection?.token}
+          />
+        )}
+
+        {activeSection === 'textbook' && (
+          <TextbookLessonView
+            savedLessons={state.savedTextbookLessons}
+            customDictionary={state.customDictionary}
+            uiLanguage={state.uiLanguage}
+            onSaveLesson={saveTextbookLesson}
+            onDeleteLesson={deleteTextbookLesson}
+            onAward={awardActivity}
+            onRecordMistake={recordMistake}
+            onTapWord={handleTapWord}
+            activeToken={wordSelection?.token}
+          />
+        )}
+
+        {activeSection === 'word-helper' && (
+          <WordHelperView
+            onTapWord={handleTapWord}
+            activeToken={wordSelection?.token}
+            customDictionary={state.customDictionary}
+            uiLanguage={state.uiLanguage}
+          />
+        )}
+
+        {activeSection === 'arena' && (
+          <TranslationArenaView
+            student={state}
+            onAward={awardActivity}
+            onRecordMistake={recordMistake}
+            onTapWord={handleTapWord}
+            activeToken={wordSelection?.token}
+            initialMixedMode={arenaMixedMode}
+          />
+        )}
+
+        {activeSection === 'games' && (
+          <GamesView
+            onAward={awardActivity}
+            onRecordMistake={recordMistake}
+            onTapWord={handleTapWord}
+            activeToken={wordSelection?.token}
+          />
+        )}
+
+        {activeSection === 'word-bank' && (
+          <WordBankView
+            words={state.wordBank}
+            onAddWord={addToWordBank}
+            onToggleLearned={toggleWordLearned}
+            onRemoveWord={removeWord}
+            onAward={awardActivity}
+          />
+        )}
+
+        {activeSection === 'mistakes' && (
+          <MistakeNotebookView
+            mistakes={state.mistakes}
+            onResolveMistake={resolveMistake}
+            onAward={awardActivity}
+            onTapWord={handleTapWord}
+            activeToken={wordSelection?.token}
+          />
+        )}
+
+        {activeSection === 'daily-test' && (
+          <DailyTestView
+            studentName={state.customization.playerName}
+            onChangeStudentName={setPlayerName}
+            onAward={awardActivity}
+            onRecordMistake={recordMistake}
+            onRecordDailyTest={recordDailyTest}
+            onNavigate={setActiveSection}
+            onTapWord={handleTapWord}
+            activeToken={wordSelection?.token}
+          />
+        )}
+
+        {activeSection === 'progress' && (
+          <ProgressView student={state} onResetProgress={resetProgress} />
+        )}
+
+        {activeSection === 'about' && <AboutView uiLanguage={state.uiLanguage} />}
+      </AppShell>
+
+      {/* Global Interactive Word Helper Overlay */}
+      <WordHelperDrawer
+        selection={wordSelection}
+        onClose={() => setWordSelection(null)}
+        onSetStage={(stage) =>
+          setWordSelection((prev) => (prev ? { ...prev, stage } : null))
+        }
+        onSaveWord={addToWordBank}
+        onSaveCustomMeaning={handleSaveCustomMeaning}
+        savedWords={state.wordBank}
+        uiLanguage={state.uiLanguage}
+      />
+
+      {/* Streak +20 Bonus Notice */}
+      {streakBonusNotice && (
+        <div
+          role="status"
+          className="fixed top-20 right-4 z-50 flex items-center gap-2 rounded-xl bg-[#F59E0B] px-4 py-2.5 text-sm font-bold text-[#14182B] shadow-lg"
+        >
+          <Sparkles className="h-4 w-4" />
+          <span>{streakBonusNotice}</span>
+        </div>
       )}
 
-      {/* Mode Select Modal (2v2 CQB vs 20x Open World Erangel) */}
-      <ModeSelectModal
-        isOpen={isModeSelectOpen}
-        onClose={() => setIsModeSelectOpen(false)}
-        selectedMode={gameMode}
-        onSelectMode={handleSelectGameMode}
-      />
-
-      {/* Operator Callsign Name Editor Modal */}
-      <EditNameModal
-        isOpen={isEditNameOpen}
-        onClose={() => setIsEditNameOpen(false)}
-        currentName={userName}
-        currentFlag={userFlag}
-        onSaveName={handleSaveName}
-      />
-
-      {/* 2D Tactical Avatar Picker Modal */}
-      <AvatarPickerModal
-        isOpen={isAvatarPickerOpen}
-        onClose={() => setIsAvatarPickerOpen(false)}
-        selectedAvatarId={currentAvatar.id}
-        onSelectAvatar={handleSelectAvatar}
-      />
-
-      {/* Operator Skins Customizer Modal */}
-      <SkinsModal
-        isOpen={isSkinsOpen}
-        onClose={() => setIsSkinsOpen(false)}
-        selectedSkinId={currentSkin.id}
-        onSelectSkin={handleSelectSkin}
-      />
-
-      {/* Combat & HUD Settings Modal */}
-      <SettingsModal
-        isOpen={isSettingsOpen}
-        onClose={() => setIsSettingsOpen(false)}
-        settings={settings}
-        onUpdateSettings={handleUpdateSettings}
-      />
-    </div>
+      <OfflineIndicator />
+    </>
   );
 }
