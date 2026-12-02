@@ -1,33 +1,45 @@
 import React, { useMemo, useState } from 'react';
 import {
   BookMarked,
+  BookmarkPlus,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Layers,
   Plus,
   RotateCw,
   Search,
   Trash2,
+  Volume2,
 } from 'lucide-react';
-import { WordBankEntry } from '../../types/grammar';
+import { OFFLINE_SINDHI_LEXICON } from '../../data/offlineSindhiLexicon';
+import { CustomSindhiWordEntry, WordBankEntry } from '../../types/grammar';
+import { isSpeechSupported, speakWordOffline } from '../../utils/offlinePronunciation';
 
 interface WordBankViewProps {
   words: WordBankEntry[];
+  customDictionary?: Record<string, CustomSindhiWordEntry>;
   onAddWord: (entry: Omit<WordBankEntry, 'id' | 'learned' | 'addedAt'>) => void;
   onToggleLearned: (id: string) => void;
   onRemoveWord: (id: string) => void;
   onAward: (params: { points: number; isCorrect: boolean; topic: string }) => void;
 }
 
+const DICT_PAGE_SIZE = 30;
+
 export const WordBankView: React.FC<WordBankViewProps> = ({
   words,
+  customDictionary = {},
   onAddWord,
   onToggleLearned,
   onRemoveWord,
   onAward,
 }) => {
-  const [mode, setMode] = useState<'list' | 'flashcards' | 'quiz'>('list');
+  const [mode, setMode] = useState<'dictionary' | 'list' | 'flashcards' | 'quiz'>('dictionary');
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | 'learning' | 'learned'>('all');
+  const [dictPosFilter, setDictPosFilter] = useState<string>('All');
+  const [dictPage, setDictPage] = useState(1);
   const [showAddForm, setShowAddForm] = useState(false);
 
   // Add form fields
@@ -46,6 +58,44 @@ export const WordBankView: React.FC<WordBankViewProps> = ({
   // Quiz state
   const [quizIdx, setQuizIdx] = useState(0);
   const [quizPicked, setQuizPicked] = useState<number | null>(null);
+
+  const speechAvailable = isSpeechSupported();
+
+  const allDictionaryEntries = useMemo(() => {
+    const merged: Record<string, { sd: string; pos: string; alt?: string }> = {
+      ...OFFLINE_SINDHI_LEXICON,
+      ...customDictionary,
+    };
+    return Object.entries(merged).map(([word, info]) => ({
+      word,
+      sd: info.sd,
+      pos: info.pos,
+      alt: info.alt,
+    }));
+  }, [customDictionary]);
+
+  const filteredDictionary = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return allDictionaryEntries.filter((entry) => {
+      if (dictPosFilter !== 'All' && !entry.pos.toLowerCase().includes(dictPosFilter.toLowerCase())) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        entry.word.toLowerCase().includes(q) ||
+        entry.sd.includes(search.trim()) ||
+        (entry.alt && entry.alt.includes(search.trim())) ||
+        entry.pos.toLowerCase().includes(q)
+      );
+    });
+  }, [allDictionaryEntries, search, dictPosFilter]);
+
+  const dictTotalPages = Math.max(1, Math.ceil(filteredDictionary.length / DICT_PAGE_SIZE));
+  const safeDictPage = Math.min(dictPage, dictTotalPages);
+  const pagedDictionary = useMemo(() => {
+    const start = (safeDictPage - 1) * DICT_PAGE_SIZE;
+    return filteredDictionary.slice(start, start + DICT_PAGE_SIZE);
+  }, [filteredDictionary, safeDictPage]);
 
   const filteredWords = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -104,16 +154,17 @@ export const WordBankView: React.FC<WordBankViewProps> = ({
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl md:text-3xl font-bold text-[#14182B]">
-            Personal Word Bank
+            Dictionary &amp; Personal Word Bank
           </h1>
           <p className="mt-1 text-sm text-[#4E5673]">
-            Save words and phrases from the Word Helper, mark mastered items, practice flashcards, or take a vocabulary quiz.
+            Browse {allDictionaryEntries.length.toLocaleString()}+ English–Sindhi words with audio, save words to your list, or practice flashcards and quizzes.
           </p>
         </div>
 
-        <div className="flex items-center gap-1 p-1 rounded-xl bg-[#EEF1F8] border border-[#DFE4F0] self-start">
+        <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#EEF1F8] border border-[#DFE4F0] self-start">
           {([
-            ['list', 'Word List'],
+            ['dictionary', `Dictionary (${allDictionaryEntries.length})`],
+            ['list', `Saved (${words.length})`],
             ['flashcards', 'Flashcards'],
             ['quiz', 'Vocab Quiz'],
           ] as const).map(([m, label]) => (
@@ -125,7 +176,7 @@ export const WordBankView: React.FC<WordBankViewProps> = ({
                 setFlipped(false);
                 setQuizPicked(null);
               }}
-              className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+              className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
                 mode === m ? 'bg-white text-[#4338CA] shadow-xs' : 'text-[#4E5673]'
               }`}
             >
@@ -134,6 +185,151 @@ export const WordBankView: React.FC<WordBankViewProps> = ({
           ))}
         </div>
       </div>
+
+      {/* BUILT-IN BILINGUAL DICTIONARY */}
+      {mode === 'dictionary' && (
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-[#DFE4F0] bg-white p-4 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="relative flex-1 max-w-md">
+                <Search className="h-4 w-4 text-[#4E5673] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setDictPage(1);
+                  }}
+                  placeholder="Search English or Sindhi meaning..."
+                  className="w-full min-h-[44px] pl-9 pr-3 rounded-xl border border-[#DFE4F0] bg-[#F8F9FC] text-sm focus:outline-none focus:border-[#4338CA]"
+                />
+              </div>
+
+              <span className="text-xs font-medium text-[#4E5673] tabular-nums">
+                {filteredDictionary.length.toLocaleString()} words matching
+              </span>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {['All', 'Verb', 'Noun', 'Adjective', 'Adverb', 'Modal', 'Preposition', 'Pronoun'].map((pos) => (
+                <button
+                  key={pos}
+                  type="button"
+                  onClick={() => {
+                    setDictPosFilter(pos);
+                    setDictPage(1);
+                  }}
+                  className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+                    dictPosFilter === pos
+                      ? 'bg-[#4338CA] text-white border-[#4338CA]'
+                      : 'bg-[#F8F9FC] text-[#4E5673] border-[#DFE4F0] hover:border-[#4338CA]'
+                  }`}
+                >
+                  {pos}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {pagedDictionary.map((entry) => {
+              const saved = words.some((w) => w.word.toLowerCase() === entry.word.toLowerCase());
+              return (
+                <div
+                  key={entry.word}
+                  className="rounded-2xl border border-[#DFE4F0] bg-white p-4 flex flex-col justify-between gap-2.5"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-[#4E5673]">{entry.pos}</span>
+                      {speechAvailable && (
+                        <button
+                          type="button"
+                          onClick={() => speakWordOffline(entry.word, 0.85)}
+                          className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded-lg bg-[#F8F9FC] text-[#4338CA] hover:bg-[#EEF1F8] cursor-pointer"
+                          aria-label={`Pronounce ${entry.word}`}
+                        >
+                          <Volume2 className="h-4 w-4" />
+                        </button>
+                      )}
+                    </div>
+                    <div className="mt-1 font-display text-lg font-bold text-[#14182B]">
+                      {entry.word}
+                    </div>
+                    <div dir="rtl" lang="sd" className="mt-1 font-sindhi text-lg font-semibold text-[#4338CA] text-right">
+                      {entry.sd}
+                    </div>
+                    {entry.alt && (
+                      <div dir="rtl" lang="sd" className="font-sindhi text-xs text-[#4E5673] text-right">
+                        {entry.alt}
+                      </div>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={saved}
+                    onClick={() =>
+                      onAddWord({
+                        word: entry.word,
+                        sindhiMeaning: entry.sd,
+                        alternativeMeanings: entry.alt ? [entry.alt] : [],
+                        partOfSpeech: entry.pos,
+                        exampleEn: `Use "${entry.word}" in an English sentence.`,
+                        exampleSd: entry.sd,
+                        isPhrase: false,
+                      })
+                    }
+                    className={`min-h-[38px] rounded-xl px-3 py-1.5 text-xs font-semibold flex items-center justify-center gap-1.5 border transition cursor-pointer ${
+                      saved
+                        ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#059669]'
+                        : 'bg-[#F8F9FC] border-[#DFE4F0] text-[#14182B] hover:border-[#4338CA]'
+                    }`}
+                  >
+                    {saved ? (
+                      <>
+                        <Check className="h-3.5 w-3.5" />
+                        <span>In Word Bank</span>
+                      </>
+                    ) : (
+                      <>
+                        <BookmarkPlus className="h-3.5 w-3.5 text-[#4338CA]" />
+                        <span>Save to Word Bank</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+
+          {dictTotalPages > 1 && (
+            <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#DFE4F0] bg-white px-5 py-3">
+              <button
+                type="button"
+                disabled={safeDictPage <= 1}
+                onClick={() => setDictPage((p) => Math.max(1, p - 1))}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#DFE4F0] bg-[#F8F9FC] px-3.5 py-1.5 text-xs font-semibold disabled:opacity-40 cursor-pointer"
+              >
+                <ChevronLeft className="h-4 w-4" />
+                <span>Previous</span>
+              </button>
+              <span className="text-xs font-mono font-semibold text-[#4E5673] tabular-nums">
+                Page {safeDictPage} / {dictTotalPages}
+              </span>
+              <button
+                type="button"
+                disabled={safeDictPage >= dictTotalPages}
+                onClick={() => setDictPage((p) => Math.min(dictTotalPages, p + 1))}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#4338CA] px-3.5 py-1.5 text-xs font-semibold text-white disabled:opacity-40 cursor-pointer"
+              >
+                <span>Next</span>
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* LIST MODE */}
       {mode === 'list' && (
@@ -146,7 +342,7 @@ export const WordBankView: React.FC<WordBankViewProps> = ({
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search English or Sindhi words..."
+                  placeholder="Search saved words..."
                   className="w-full min-h-[44px] pl-9 pr-3 rounded-xl border border-[#DFE4F0] bg-white text-sm focus:outline-none focus:border-[#4338CA]"
                 />
               </div>
@@ -259,7 +455,7 @@ export const WordBankView: React.FC<WordBankViewProps> = ({
               <BookMarked className="h-8 w-8 text-[#4338CA] mx-auto" />
               <p className="font-display text-base font-bold text-[#14182B]">No matching words yet</p>
               <p className="text-sm text-[#4E5673]">
-                Tap any word across lessons or add your own vocabulary above.
+                Save words from the Dictionary tab, tap any word in lessons, or add your own above.
               </p>
             </div>
           ) : (

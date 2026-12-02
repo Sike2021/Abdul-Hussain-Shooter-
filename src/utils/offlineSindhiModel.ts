@@ -153,7 +153,8 @@ export function glossSentenceWordByWord(
     }
 
     if (isSd) {
-      const hit = SINDHI_REVERSE_LEXICON[cleaned];
+      const sdNoJoin = cleaned.replace(/[\u200B-\u200D\u2060]/g, '');
+      const hit = SINDHI_REVERSE_LEXICON[cleaned] || SINDHI_REVERSE_LEXICON[sdNoJoin];
       if (hit) {
         return {
           original: raw,

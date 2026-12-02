@@ -4,6 +4,7 @@ import {
   Gamepad2,
   RotateCcw,
   Sparkles,
+  Volume2,
   XCircle,
 } from 'lucide-react';
 import {
@@ -16,11 +17,13 @@ import {
 } from '../../data/gamesData';
 import { TRANSLATION_ARENA_BANK } from '../../data/translationArenaData';
 import { LanguageDirection, MistakeRecord } from '../../types/grammar';
+import { isSpeechSupported, speakWordOffline } from '../../utils/offlinePronunciation';
 import {
   build7030Set,
   evaluateTranslationLocal,
   normalizeEnglish,
 } from '../../utils/translationEvaluator';
+import { getInlineWordMeaning } from '../../utils/wordHelperLookup';
 import { TappableSentence } from '../TappableSentence';
 
 type GameId = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G';
@@ -69,8 +72,11 @@ export const GamesView: React.FC<GamesViewProps> = ({
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const [builtIndices, setBuiltIndices] = useState<number[]>([]);
   const [textInput, setTextInput] = useState('');
+  const [gameDSeed, setGameDSeed] = useState(0);
+  const speechAvailable = isSpeechSupported();
 
-  const gameDItems = useMemo(() => build7030Set(TRANSLATION_ARENA_BANK, 5).items, [activeGame === 'D']);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const gameDItems = useMemo(() => build7030Set(TRANSLATION_ARENA_BANK, 10).items, [activeGame === 'D', gameDSeed]);
 
   const resetRoundState = () => {
     setFeedback(null);
@@ -82,6 +88,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
   const switchGame = (g: GameId) => {
     setActiveGame(g);
     setIndex(0);
+    if (g === 'D') setGameDSeed((s) => s + 1);
     resetRoundState();
   };
 
@@ -89,6 +96,17 @@ export const GamesView: React.FC<GamesViewProps> = ({
     setIndex((i) => (i + 1) % maxLen);
     resetRoundState();
   };
+
+  const currentCountMap: Record<GameId, number> = {
+    A: GAME_A_ITEMS.length,
+    B: GAME_B_ITEMS.length,
+    C: GAME_C_ITEMS.length,
+    D: gameDItems.length,
+    E: GAME_E_ITEMS.length,
+    F: GAME_F_ITEMS.length,
+    G: GAME_G_ITEMS.length,
+  };
+  const totalForActive = currentCountMap[activeGame];
 
   return (
     <div className="space-y-6">
@@ -137,9 +155,12 @@ export const GamesView: React.FC<GamesViewProps> = ({
               {GAME_CARDS.find((g) => g.id === activeGame)?.title}
             </h2>
           </div>
-          <span className="text-xs text-[#4E5673]">
-            {GAME_CARDS.find((g) => g.id === activeGame)?.subtitle}
-          </span>
+          <div className="flex items-center gap-3 text-xs text-[#4E5673]">
+            <span>{GAME_CARDS.find((g) => g.id === activeGame)?.subtitle}</span>
+            <span className="font-mono font-semibold text-[#4338CA] tabular-nums">
+              #{(index % totalForActive) + 1} / {totalForActive}
+            </span>
+          </div>
         </div>
 
         {/* GAME A: Choose the Correct Answer (10 pts) */}
@@ -267,23 +288,35 @@ export const GamesView: React.FC<GamesViewProps> = ({
                 )}
               </div>
 
-              {/* Available Tiles */}
+              {/* Available Tiles with Sindhi meanings underneath */}
               <div className="flex flex-wrap gap-2">
                 {q.shuffledTokens.map((tok, i) => {
                   const used = builtIndices.includes(i);
+                  const tileGloss = getInlineWordMeaning(tok, 'en');
                   return (
                     <button
                       key={i}
                       type="button"
                       disabled={used || Boolean(feedback)}
                       onClick={() => setBuiltIndices((prev) => [...prev, i])}
-                      className={`min-h-[44px] rounded-xl border px-3.5 py-2 text-sm font-semibold transition ${
+                      className={`min-h-[52px] rounded-xl border px-3.5 py-2 flex flex-col items-center justify-center transition ${
                         used
                           ? 'bg-[#EEF1F8] text-[#4E5673]/40 border-[#DFE4F0] cursor-not-allowed'
                           : 'bg-white text-[#14182B] border-[#DFE4F0] hover:border-[#4338CA] cursor-pointer'
                       }`}
                     >
-                      {tok}
+                      <span className="text-sm font-semibold">{tok}</span>
+                      {tileGloss && (
+                        <span
+                          dir="rtl"
+                          lang="sd"
+                          className={`font-sindhi text-[11px] font-medium ${
+                            used ? 'text-[#4E5673]/40' : 'text-[#4338CA]'
+                          }`}
+                        >
+                          {tileGloss}
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -559,10 +592,24 @@ export const GamesView: React.FC<GamesViewProps> = ({
 
           return (
             <div className="space-y-4">
-              <div className="rounded-xl bg-[#F8F9FC] border border-[#DFE4F0] p-4 space-y-1.5">
-                <div className="text-xs font-semibold text-[#4338CA]">Identify the tense &amp; sentence form:</div>
+              <div className="rounded-xl bg-[#F8F9FC] border border-[#DFE4F0] p-4 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#4338CA]">Identify the tense &amp; sentence form:</span>
+                  {speechAvailable && (
+                    <button
+                      type="button"
+                      onClick={() => speakWordOffline(q.sentenceEn, 0.85)}
+                      className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#DFE4F0] bg-white px-2.5 py-1 text-xs font-semibold text-[#4338CA] hover:bg-[#EEF1F8] cursor-pointer"
+                    >
+                      <Volume2 className="h-3.5 w-3.5" />
+                      <span>Listen</span>
+                    </button>
+                  )}
+                </div>
                 <TappableSentence text={q.sentenceEn} lang="en" onTapWord={onTapWord} activeToken={activeToken} className="text-xl font-semibold text-[#14182B]" />
-                <div dir="rtl" lang="sd" className="font-sindhi text-base text-[#4E5673] text-right">{q.sentenceSd}</div>
+                <div className="pt-1.5 border-t border-[#DFE4F0]">
+                  <TappableSentence text={q.sentenceSd} lang="sd" onTapWord={onTapWord} activeToken={activeToken} className="text-base text-[#4E5673]" />
+                </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {q.options.map((opt, idx) => (

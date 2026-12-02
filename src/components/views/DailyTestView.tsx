@@ -4,16 +4,21 @@ import {
   CalendarCheck,
   CheckCircle2,
   Download,
+  Eye,
+  EyeOff,
   Image as ImageIcon,
   Play,
   RotateCcw,
   Share2,
+  Volume2,
 } from 'lucide-react';
 import { ALL_GRAMMAR_MODULES } from '../../data/curriculumModulesPartB';
 import { TRANSLATION_ARENA_BANK } from '../../data/translationArenaData';
 import {
   DailyTestRecord,
   LanguageDirection,
+  LearnedQuizRecord,
+  LearnedSentenceRecord,
   MistakeRecord,
   NavSection,
   TranslationQuestion,
@@ -30,11 +35,15 @@ import {
   evaluateTranslationLocal,
   get7030Distribution,
 } from '../../utils/translationEvaluator';
+import { speakWordOffline } from '../../utils/offlinePronunciation';
+import { learnedSentenceToTranslationQuestion } from '../../utils/tutorApi';
 import { TappableSentence } from '../TappableSentence';
 
 interface DailyTestViewProps {
   studentName: string;
   onChangeStudentName: (name: string) => void;
+  learnedSentences?: LearnedSentenceRecord[];
+  learnedQuizzes?: LearnedQuizRecord[];
   onAward: (params: {
     points: number;
     isCorrect: boolean;
@@ -51,6 +60,7 @@ interface DailyTestViewProps {
 type FocusCategory =
   | '70/30 Translation'
   | 'Different Translations Mix'
+  | 'Saved Online Learnings'
   | 'Tenses'
   | 'Helping Verbs'
   | 'Modal Verbs'
@@ -75,6 +85,7 @@ interface UnifiedTestItem {
 const FOCUS_OPTIONS: FocusCategory[] = [
   '70/30 Translation',
   'Different Translations Mix',
+  'Saved Online Learnings',
   'Tenses',
   'Helping Verbs',
   'Modal Verbs',
@@ -87,6 +98,8 @@ const FOCUS_OPTIONS: FocusCategory[] = [
 export const DailyTestView: React.FC<DailyTestViewProps> = ({
   studentName,
   onChangeStudentName,
+  learnedSentences = [],
+  learnedQuizzes = [],
   onAward,
   onRecordMistake,
   onRecordDailyTest,
@@ -120,6 +133,7 @@ export const DailyTestView: React.FC<DailyTestViewProps> = ({
   >([]);
   const [reportPreviewUrl, setReportPreviewUrl] = useState<string | null>(null);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [showPromptMeanings, setShowPromptMeanings] = useState(false);
 
   const distInfo = get7030Distribution(questionCount);
 
@@ -175,14 +189,24 @@ export const DailyTestView: React.FC<DailyTestViewProps> = ({
 
   const startTest = () => {
     let built: UnifiedTestItem[] = [];
+    const learnedTransPool = learnedSentences.map((s, i) =>
+      learnedSentenceToTranslationQuestion(s, i)
+    );
+    const mergedTransPool = [...learnedTransPool, ...TRANSLATION_ARENA_BANK];
 
-    if (focus === '70/30 Translation' || focus === 'Different Translations Mix') {
-      const pool =
-        focus === 'Different Translations Mix'
-          ? [...TRANSLATION_ARENA_BANK].sort(() => Math.random() - 0.5)
-          : TRANSLATION_ARENA_BANK;
-      const set = build7030Set(pool, questionCount);
-      built = set.items.map((q) => ({
+    if (
+      focus === '70/30 Translation' ||
+      focus === 'Different Translations Mix' ||
+      focus === 'Saved Online Learnings'
+    ) {
+      const sourcePool =
+        focus === 'Saved Online Learnings' && learnedTransPool.length > 0
+          ? [...learnedTransPool, ...TRANSLATION_ARENA_BANK]
+          : focus === 'Different Translations Mix'
+            ? [...mergedTransPool].sort(() => Math.random() - 0.5)
+            : mergedTransPool;
+      const set = build7030Set(sourcePool, questionCount);
+      const transItems: UnifiedTestItem[] = set.items.map((q) => ({
         id: q.id,
         kind: 'translation',
         topic: q.topic,
@@ -191,6 +215,22 @@ export const DailyTestView: React.FC<DailyTestViewProps> = ({
         explanationEn: q.explanationEn,
         explanationSd: q.explanationSd,
       }));
+      if (focus === 'Saved Online Learnings' && learnedQuizzes.length > 0) {
+        const quizItems: UnifiedTestItem[] = learnedQuizzes.slice(0, Math.ceil(questionCount / 2)).map((q) => ({
+          id: q.id,
+          kind: 'mcq',
+          topic: q.topic,
+          prompt: q.questionEn,
+          promptSd: q.questionSd,
+          options: q.options,
+          correctIndex: q.correctIndex,
+          explanationEn: q.explanationEn,
+          explanationSd: q.explanationSd,
+        }));
+        built = [...quizItems, ...transItems].slice(0, questionCount);
+      } else {
+        built = transItems;
+      }
     } else {
       const moduleMap: Record<string, string[]> = {
         Tenses: ['mod-1-tenses'],
@@ -203,6 +243,21 @@ export const DailyTestView: React.FC<DailyTestViewProps> = ({
       };
       const targetIds = moduleMap[focus] || [];
       const mcqPool: UnifiedTestItem[] = [];
+      if (focus === 'Mixed Grammar') {
+        for (const q of learnedQuizzes) {
+          mcqPool.push({
+            id: q.id,
+            kind: 'mcq',
+            topic: q.topic,
+            prompt: q.questionEn,
+            promptSd: q.questionSd,
+            options: q.options,
+            correctIndex: q.correctIndex,
+            explanationEn: q.explanationEn,
+            explanationSd: q.explanationSd,
+          });
+        }
+      }
       for (const mod of ALL_GRAMMAR_MODULES) {
         if (!targetIds.includes(mod.id)) continue;
         for (const u of mod.units) {
@@ -222,7 +277,7 @@ export const DailyTestView: React.FC<DailyTestViewProps> = ({
         }
       }
       const transSup = build7030Set(
-        TRANSLATION_ARENA_BANK,
+        mergedTransPool,
         Math.max(3, Math.ceil(questionCount * 0.5))
       ).items.map((q) => ({
         id: q.id,
@@ -247,6 +302,7 @@ export const DailyTestView: React.FC<DailyTestViewProps> = ({
     setItemOutcome(null);
     setReportPreviewUrl(null);
     setSaveMessage(null);
+    setShowPromptMeanings(false);
     setPhase('active');
   };
 
@@ -366,6 +422,7 @@ export const DailyTestView: React.FC<DailyTestViewProps> = ({
       setAnswerText('');
       setPickedOption(null);
       setItemOutcome(null);
+      setShowPromptMeanings(false);
     }
   };
 
@@ -626,12 +683,56 @@ export const DailyTestView: React.FC<DailyTestViewProps> = ({
         />
       </div>
 
-      <div className="rounded-xl bg-[#F8F9FC] border border-[#DFE4F0] p-4 space-y-2">
+      <div className="rounded-xl bg-[#F8F9FC] border border-[#DFE4F0] p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-[#4E5673]">
+            {current.translationItem?.direction === 'sd-to-en'
+              ? 'Sindhi → English (سنڌي کان انگريزي)'
+              : current.translationItem?.direction === 'en-to-sd'
+                ? 'English → Sindhi (انگريزي کان سنڌي)'
+                : 'Grammar Question'}
+          </span>
+          <div className="flex items-center gap-2">
+            {current.translationItem?.direction !== 'sd-to-en' && (
+              <button
+                type="button"
+                onClick={() => speakWordOffline(current.prompt)}
+                className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-[#DFE4F0] bg-white px-2.5 py-1 text-xs font-semibold text-[#4338CA] hover:bg-[#EEF1F8] cursor-pointer"
+              >
+                <Volume2 className="h-3.5 w-3.5" />
+                <span>Listen</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowPromptMeanings((v) => !v)}
+              className={`inline-flex min-h-[34px] items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold cursor-pointer ${
+                showPromptMeanings || Boolean(itemOutcome)
+                  ? 'border-[#4338CA] bg-[#EEF1F8] text-[#4338CA]'
+                  : 'border-[#DFE4F0] bg-white text-[#4E5673] hover:text-[#14182B]'
+              }`}
+            >
+              {showPromptMeanings || Boolean(itemOutcome) ? (
+                <>
+                  <EyeOff className="h-3.5 w-3.5" />
+                  <span>Hide Word Meanings</span>
+                </>
+              ) : (
+                <>
+                  <Eye className="h-3.5 w-3.5" />
+                  <span>Show Word Meanings</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
         <TappableSentence
           text={current.prompt}
           lang={current.translationItem?.direction === 'sd-to-en' ? 'sd' : 'en'}
           onTapWord={onTapWord}
           activeToken={activeToken}
+          showMeanings={showPromptMeanings || Boolean(itemOutcome)}
+          hideMeanings={!showPromptMeanings && !itemOutcome}
           className="text-lg md:text-xl font-semibold text-[#14182B]"
         />
         {current.promptSd && (

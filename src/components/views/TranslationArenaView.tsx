@@ -2,12 +2,15 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
+  Eye,
+  EyeOff,
   HelpCircle,
   Lock,
   RotateCcw,
   Send,
   Shuffle,
   Sparkles,
+  Volume2,
 } from 'lucide-react';
 import { TRANSLATION_ARENA_BANK } from '../../data/translationArenaData';
 import {
@@ -17,6 +20,8 @@ import {
   StudentState,
   TranslationQuestion,
 } from '../../types/grammar';
+import { isSpeechSupported, speakWordOffline } from '../../utils/offlinePronunciation';
+import { learnedSentenceToTranslationQuestion } from '../../utils/tutorApi';
 import { build7030Set, evaluateTranslationLocal } from '../../utils/translationEvaluator';
 import { TappableSentence } from '../TappableSentence';
 
@@ -60,23 +65,35 @@ export const TranslationArenaView: React.FC<TranslationArenaViewProps> = ({
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answerText, setAnswerText] = useState('');
   const [showHint, setShowHint] = useState(false);
+  const [showPromptMeanings, setShowPromptMeanings] = useState<boolean>(student.showInlineMeanings);
   const [evaluation, setEvaluation] = useState<EvaluationResult | null>(null);
   const [bannerError, setBannerError] = useState(false);
   const [roundResults, setRoundResults] = useState<Array<{ q: TranslationQuestion; res: EvaluationResult }>>([]);
+  const speechAvailable = isSpeechSupported();
+
+  const learnedQuestions = useMemo(
+    () =>
+      (student.learnedSentences || []).map((s, idx) =>
+        learnedSentenceToTranslationQuestion(s, idx)
+      ),
+    [student.learnedSentences]
+  );
 
   const roundData = useMemo(() => {
+    const mergedBank = [...learnedQuestions, ...TRANSLATION_ARENA_BANK];
     if (mixedChallengeMode) {
-      const shuffledAll = [...TRANSLATION_ARENA_BANK].sort(() => Math.random() - 0.5);
+      const shuffledAll = [...mergedBank].sort(() => Math.random() - 0.5);
       return build7030Set(shuffledAll, roundSize);
     }
-    const levelPool = TRANSLATION_ARENA_BANK.filter((q) => q.level <= selectedLevel);
+    const levelPool = mergedBank.filter((q) => q.level <= selectedLevel);
     const prioritized = [
-      ...levelPool.filter((q) => q.level === selectedLevel),
+      ...learnedQuestions.filter((q) => q.level <= selectedLevel),
+      ...TRANSLATION_ARENA_BANK.filter((q) => q.level === selectedLevel),
       ...levelPool.filter((q) => q.level < selectedLevel),
     ];
     return build7030Set(prioritized, roundSize);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedLevel, mixedChallengeMode, roundSize, roundKey]);
+  }, [selectedLevel, mixedChallengeMode, roundSize, roundKey, learnedQuestions]);
 
   const currentQuestion = roundData.items[currentIndex];
   const isFinished = currentIndex >= roundData.items.length;
@@ -316,11 +333,33 @@ export const TranslationArenaView: React.FC<TranslationArenaViewProps> = ({
           </div>
 
           {/* Prompt Sentence (Tappable without clearing input!) */}
-          <div className="rounded-xl bg-[#F8F9FC] border border-[#DFE4F0] p-5 space-y-2">
-            <div className="text-xs text-[#4E5673]">
-              {currentQuestion.direction === 'sd-to-en'
-                ? 'Translate this Sindhi sentence into natural English (tap any word for help):'
-                : 'Translate this English sentence into natural Sindhi (tap any word for help):'}
+          <div className="rounded-xl bg-[#F8F9FC] border border-[#DFE4F0] p-5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="text-xs text-[#4E5673]">
+                {currentQuestion.direction === 'sd-to-en'
+                  ? 'Translate this Sindhi sentence into natural English:'
+                  : 'Translate this English sentence into natural Sindhi:'}
+              </div>
+              <div className="flex items-center gap-2">
+                {currentQuestion.direction === 'en-to-sd' && speechAvailable && (
+                  <button
+                    type="button"
+                    onClick={() => speakWordOffline(currentQuestion.prompt, 0.85)}
+                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-[#DFE4F0] bg-white px-2.5 py-1 text-xs font-semibold text-[#4338CA] hover:bg-[#EEF1F8] cursor-pointer"
+                  >
+                    <Volume2 className="h-3.5 w-3.5" />
+                    <span>Listen</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowPromptMeanings((v) => !v)}
+                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-[#DFE4F0] bg-white px-2.5 py-1 text-xs font-semibold text-[#4338CA] hover:bg-[#EEF1F8] cursor-pointer"
+                >
+                  {showPromptMeanings ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                  <span>{showPromptMeanings ? 'Hide Word Meanings' : 'Show Word Meanings'}</span>
+                </button>
+              </div>
             </div>
             <div className={currentQuestion.direction === 'sd-to-en' ? 'text-right' : 'text-left'}>
               <TappableSentence
@@ -328,6 +367,7 @@ export const TranslationArenaView: React.FC<TranslationArenaViewProps> = ({
                 lang={currentQuestion.direction === 'sd-to-en' ? 'sd' : 'en'}
                 onTapWord={onTapWord}
                 activeToken={activeToken}
+                showMeanings={showPromptMeanings}
                 className="text-xl md:text-2xl font-semibold text-[#14182B]"
               />
             </div>

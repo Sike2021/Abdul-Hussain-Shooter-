@@ -1,6 +1,10 @@
 import { TranslationQuestion } from '../types/grammar';
+import {
+  MASSIVE_SENTENCE_BANK,
+  sentenceToTranslationQuestion,
+} from './massiveSentenceBank';
 
-export const TRANSLATION_ARENA_BANK: TranslationQuestion[] = [
+export const CURATED_ARENA_QUESTIONS: TranslationQuestion[] = [
   // LEVEL 1: Basic words and very short sentences
   {
     id: 'tr-1-sd-1',
@@ -533,3 +537,14 @@ export const TRANSLATION_ARENA_BANK: TranslationQuestion[] = [
     points: 23,
   },
 ];
+
+const GENERATED_ARENA_QUESTIONS: TranslationQuestion[] = MASSIVE_SENTENCE_BANK.map(
+  (entry, idx) =>
+    sentenceToTranslationQuestion(entry, idx % 10 < 7 ? 'sd-to-en' : 'en-to-sd')
+);
+
+export const TRANSLATION_ARENA_BANK: TranslationQuestion[] = [
+  ...CURATED_ARENA_QUESTIONS,
+  ...GENERATED_ARENA_QUESTIONS,
+];
+

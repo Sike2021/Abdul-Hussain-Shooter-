@@ -5,6 +5,8 @@ import {
   BookOpen,
   BookText,
   CalendarCheck,
+  Eye,
+  EyeOff,
   FileWarning,
   Gamepad2,
   Home,
@@ -12,9 +14,13 @@ import {
   Languages,
   Menu,
   MousePointerClick,
+  Sparkles,
   TrendingUp,
+  Wifi,
+  WifiOff,
   X,
 } from 'lucide-react';
+import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { NavSection } from '../types/grammar';
 import { tUi, UILanguageMode, UiLabelKey } from '../utils/uiLanguage';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -28,26 +34,53 @@ interface AppShellProps {
   mistakeCount: number;
   uiLanguage: UILanguageMode;
   onChangeUiLanguage: (mode: UILanguageMode) => void;
+  showInlineMeanings: boolean;
+  onToggleInlineMeanings: () => void;
   children: React.ReactNode;
 }
 
-const NAV_ITEMS: Array<{
-  id: NavSection;
-  labelKey: UiLabelKey;
-  icon: React.ComponentType<{ className?: string }>;
+const NAV_GROUPS: Array<{
+  groupEn: string;
+  groupSd: string;
+  items: Array<{
+    id: NavSection;
+    labelKey: UiLabelKey;
+    icon: React.ComponentType<{ className?: string }>;
+  }>;
 }> = [
-  { id: 'dashboard', labelKey: 'navDashboard', icon: Home },
-  { id: 'lessons', labelKey: 'navLessons', icon: BookOpen },
-  { id: 'textbook', labelKey: 'navTextbook', icon: BookText },
-  { id: 'word-helper', labelKey: 'navWordHelper', icon: MousePointerClick },
-  { id: 'arena', labelKey: 'navArena', icon: Languages },
-  { id: 'games', labelKey: 'navGames', icon: Gamepad2 },
-  { id: 'word-bank', labelKey: 'navWordBank', icon: BookMarked },
-  { id: 'mistakes', labelKey: 'navMistakes', icon: FileWarning },
-  { id: 'daily-test', labelKey: 'navDailyTest', icon: CalendarCheck },
-  { id: 'progress', labelKey: 'navProgress', icon: TrendingUp },
-  { id: 'about', labelKey: 'navAbout', icon: Info },
+  {
+    groupEn: 'Learn',
+    groupSd: 'سکو',
+    items: [
+      { id: 'dashboard', labelKey: 'navDashboard', icon: Home },
+      { id: 'studio', labelKey: 'navStudio', icon: Sparkles },
+      { id: 'lessons', labelKey: 'navLessons', icon: BookOpen },
+      { id: 'word-helper', labelKey: 'navWordHelper', icon: MousePointerClick },
+      { id: 'textbook', labelKey: 'navTextbook', icon: BookText },
+    ],
+  },
+  {
+    groupEn: 'Practice',
+    groupSd: 'مشق ڪريو',
+    items: [
+      { id: 'arena', labelKey: 'navArena', icon: Languages },
+      { id: 'games', labelKey: 'navGames', icon: Gamepad2 },
+      { id: 'daily-test', labelKey: 'navDailyTest', icon: CalendarCheck },
+    ],
+  },
+  {
+    groupEn: 'Review & Dictionary',
+    groupSd: 'ورجاءُ ۽ ڊڪشنري',
+    items: [
+      { id: 'word-bank', labelKey: 'navWordBank', icon: BookMarked },
+      { id: 'mistakes', labelKey: 'navMistakes', icon: FileWarning },
+      { id: 'progress', labelKey: 'navProgress', icon: TrendingUp },
+      { id: 'about', labelKey: 'navAbout', icon: Info },
+    ],
+  },
 ];
+
+const FLAT_NAV_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
 
 const LANG_MODES: Array<{ id: UILanguageMode; label: string }> = [
   { id: 'bilingual', label: 'EN + سنڌي' },
@@ -64,9 +97,12 @@ export const AppShell: React.FC<AppShellProps> = ({
   mistakeCount,
   uiLanguage,
   onChangeUiLanguage,
+  showInlineMeanings,
+  onToggleInlineMeanings,
   children,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const isOnline = useOnlineStatus();
   const isSd = uiLanguage === 'sd';
 
   const handleMobileNav = (section: NavSection) => {
@@ -76,7 +112,7 @@ export const AppShell: React.FC<AppShellProps> = ({
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F8F9FC] text-[#14182B]">
-      {/* Strict 3-Zone Top Bar (Compact 56px height on mobile to obey <=15% sticky cap) */}
+      {/* Strict 3-Zone Top Bar */}
       <header className="sticky top-0 z-30 h-14 md:h-16 bg-white/95 backdrop-blur-md border-b border-[#DFE4F0] px-4 md:px-6 flex items-center justify-between gap-4 md:gap-8">
         {/* Zone 1: Brand Wordmark */}
         <button
@@ -102,11 +138,11 @@ export const AppShell: React.FC<AppShellProps> = ({
         <nav className="hidden lg:flex items-center gap-5 text-sm font-medium text-[#4E5673]">
           {(
             [
+              { id: 'studio', key: 'shortStudio' },
               { id: 'lessons', key: 'shortLessons' },
-              { id: 'textbook', key: 'shortTextbook' },
+              { id: 'word-helper', key: 'shortWordHelper' },
               { id: 'arena', key: 'shortArena' },
               { id: 'games', key: 'shortGames' },
-              { id: 'word-helper', key: 'shortWordHelper' },
             ] as const
           ).map((link) => (
             <button
@@ -116,7 +152,9 @@ export const AppShell: React.FC<AppShellProps> = ({
               className={`hover:text-[#4338CA] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 isSd ? 'font-sindhi text-base' : ''
               } ${
-                activeSection === link.id ? 'text-[#4338CA] font-semibold underline underline-offset-8' : ''
+                activeSection === link.id
+                  ? 'text-[#4338CA] font-semibold underline underline-offset-8'
+                  : ''
               }`}
             >
               {tUi(link.key, uiLanguage)}
@@ -124,7 +162,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           ))}
         </nav>
 
-        {/* Zone 3: Single primary action (Daily Test on desktop, compact Install on mobile) */}
+        {/* Zone 3: Primary Daily Test CTA + Install */}
         <div className="flex items-center gap-2 shrink-0">
           <div className="hidden md:block">
             <PWAInstallButton compact uiLanguage={uiLanguage} />
@@ -147,37 +185,11 @@ export const AppShell: React.FC<AppShellProps> = ({
 
       {/* Main Content Shell with Desktop Sidebar Rail */}
       <div className="flex-1 flex max-w-[1440px] w-full mx-auto">
-        {/* Desktop Navigation Rail */}
+        {/* Grouped Desktop Navigation Rail */}
         <aside className="hidden md:flex flex-col w-64 shrink-0 border-r border-[#DFE4F0] bg-white px-3 py-5 justify-between">
-          <div className="space-y-1">
-            {/* Global App Language Mode Selector */}
-            <div className="px-2 pb-3 mb-2 border-b border-[#EEF1F8]">
-              <div
-                className={`text-[11px] font-semibold text-[#4E5673] mb-1.5 ${
-                  isSd ? 'font-sindhi text-right' : ''
-                }`}
-              >
-                {tUi('languageModeLabel', uiLanguage)}
-              </div>
-              <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#EEF1F8]">
-                {LANG_MODES.map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => onChangeUiLanguage(m.id)}
-                    className={`min-h-[32px] rounded-lg px-1.5 py-1 text-[11px] font-semibold transition cursor-pointer whitespace-nowrap ${
-                      uiLanguage === m.id
-                        ? 'bg-white text-[#4338CA] shadow-xs'
-                        : 'text-[#4E5673] hover:text-[#14182B]'
-                    }`}
-                  >
-                    {m.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="px-3 pb-3 mb-3 border-b border-[#EEF1F8]">
+          <div className="space-y-4">
+            {/* Compact Status */}
+            <div className="px-3 pb-3 border-b border-[#EEF1F8]">
               <div className="flex items-center justify-between text-xs text-[#4E5673]">
                 <span className="font-semibold text-[#4338CA] flex items-center gap-1.5">
                   <Award className="h-4 w-4 text-[#F59E0B]" />
@@ -193,51 +205,150 @@ export const AppShell: React.FC<AppShellProps> = ({
               </div>
             </div>
 
-            {NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              const isActive = activeSection === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onNavigate(item.id)}
-                  className={`w-full min-h-[44px] flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-sm font-medium transition cursor-pointer ${
-                    isActive
-                      ? 'bg-[#4338CA] text-white shadow-xs'
-                      : 'text-[#4E5673] hover:bg-[#EEF1F8] hover:text-[#14182B]'
-                  }`}
-                >
-                  <span className="flex items-center gap-3 min-w-0">
-                    <Icon className={`h-4 w-4 shrink-0 ${isActive ? 'text-white' : 'text-[#4338CA]'}`} />
-                    <span className={`truncate ${isSd ? 'font-sindhi text-base' : ''}`}>
-                      {tUi(item.labelKey, uiLanguage)}
-                    </span>
-                  </span>
-                  {item.id === 'mistakes' && mistakeCount > 0 && (
-                    <span
-                      className={`font-mono text-xs tabular-nums font-semibold ${
-                        isActive ? 'text-white' : 'text-[#F43F5E]'
-                      }`}
-                    >
-                      {mistakeCount}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
+            {/* Grouped Navigation */}
+            <div className="space-y-4">
+              {NAV_GROUPS.map((group) => (
+                <div key={group.groupEn} className="space-y-1">
+                  <div
+                    className={`px-3 text-[11px] font-semibold uppercase tracking-wider text-[#4E5673]/80 ${
+                      isSd ? 'font-sindhi text-right' : ''
+                    }`}
+                  >
+                    {isSd ? group.groupSd : group.groupEn}
+                  </div>
+                  {group.items.map((item) => {
+                    const Icon = item.icon;
+                    const isActive = activeSection === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => onNavigate(item.id)}
+                        className={`w-full min-h-[42px] flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-sm font-medium transition cursor-pointer ${
+                          isActive
+                            ? 'bg-[#4338CA] text-white shadow-xs'
+                            : 'text-[#4E5673] hover:bg-[#EEF1F8] hover:text-[#14182B]'
+                        }`}
+                      >
+                        <span className="flex items-center gap-3 min-w-0">
+                          <Icon
+                            className={`h-4 w-4 shrink-0 ${
+                              isActive ? 'text-white' : 'text-[#4338CA]'
+                            }`}
+                          />
+                          <span className={`truncate ${isSd ? 'font-sindhi text-base' : ''}`}>
+                            {tUi(item.labelKey, uiLanguage)}
+                          </span>
+                        </span>
+                        {item.id === 'mistakes' && mistakeCount > 0 && (
+                          <span
+                            className={`font-mono text-xs tabular-nums font-semibold ${
+                              isActive ? 'text-white' : 'text-[#F43F5E]'
+                            }`}
+                          >
+                            {mistakeCount}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
           </div>
 
-          <div className={`px-3 pt-4 border-t border-[#EEF1F8] text-xs text-[#4E5673] ${isSd ? 'font-sindhi text-right' : ''}`}>
+          <div
+            className={`px-3 pt-4 border-t border-[#EEF1F8] text-xs text-[#4E5673] ${
+              isSd ? 'font-sindhi text-right' : ''
+            }`}
+          >
             <p className="font-medium text-[#14182B]">English + سنڌي</p>
             <p className="mt-1">{tUi('ownerCredit', uiLanguage)}</p>
           </div>
         </aside>
 
         {/* Main Viewport */}
-        <main className="flex-1 min-w-0 px-4 py-5 md:px-8 md:py-7 pb-24 md:pb-10">
+        <main className="flex-1 min-w-0 px-4 py-4 md:px-8 md:py-6 pb-24 md:pb-10">
+          {/* Calm 1-row Study Controls Strip (Language + Inline Meanings Everywhere) */}
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[#DFE4F0] bg-white px-3.5 py-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span
+                className={`text-xs font-semibold text-[#4E5673] ${
+                  isSd ? 'font-sindhi' : ''
+                }`}
+              >
+                {tUi('languageModeLabel', uiLanguage)}:
+              </span>
+              <div className="flex items-center gap-1 p-0.5 rounded-lg bg-[#EEF1F8]">
+                {LANG_MODES.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => onChangeUiLanguage(m.id)}
+                    className={`min-h-[32px] rounded-md px-2.5 py-1 text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+                      uiLanguage === m.id
+                        ? 'bg-white text-[#4338CA] shadow-xs'
+                        : 'text-[#4E5673] hover:text-[#14182B]'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3 flex-wrap">
+              <span
+                className={`inline-flex items-center gap-1.5 text-xs font-semibold ${
+                  isOnline ? 'text-[#059669]' : 'text-[#D97706]'
+                }`}
+              >
+                {isOnline ? (
+                  <Wifi className="h-3.5 w-3.5" />
+                ) : (
+                  <WifiOff className="h-3.5 w-3.5" />
+                )}
+                <span>
+                  {isOnline
+                    ? isSd
+                      ? 'آن لائين + آف لائين'
+                      : 'Online + Offline Auto'
+                    : isSd
+                    ? 'آف لائين موڊ'
+                    : 'Offline Mode'}
+                </span>
+              </span>
+
+              <button
+                type="button"
+                onClick={onToggleInlineMeanings}
+                className={`inline-flex min-h-[36px] items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                  showInlineMeanings
+                    ? 'border-[#4338CA]/30 bg-[#EEF1F8] text-[#4338CA]'
+                    : 'border-[#DFE4F0] bg-[#F8F9FC] text-[#4E5673]'
+                } ${isSd ? 'font-sindhi' : ''}`}
+              >
+                {showInlineMeanings ? (
+                  <Eye className="h-3.5 w-3.5" />
+                ) : (
+                  <EyeOff className="h-3.5 w-3.5" />
+                )}
+                <span>
+                  {isSd
+                    ? showInlineMeanings
+                      ? 'لفظن جون معنائون: چالو'
+                      : 'لفظن جون معنائون: بند'
+                    : showInlineMeanings
+                    ? 'Inline Meanings: ON'
+                    : 'Inline Meanings: OFF'}
+                </span>
+              </button>
+            </div>
+          </div>
+
           {children}
 
-          {/* Quiet desktop/mobile footer */}
+          {/* Quiet footer */}
           <footer
             className={`mt-12 pt-5 border-t border-[#DFE4F0] flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#4E5673] ${
               isSd ? 'font-sindhi' : ''
@@ -251,7 +362,7 @@ export const AppShell: React.FC<AppShellProps> = ({
         </main>
       </div>
 
-      {/* Mobile / Android Bottom Thumb-Zone Navigation (56px height, keeps sticky <= 15% of viewport) */}
+      {/* Mobile / Android Bottom Thumb-Zone Navigation */}
       <nav
         aria-label="Mobile Bottom Navigation"
         className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#DFE4F0] pb-safe"
@@ -260,7 +371,11 @@ export const AppShell: React.FC<AppShellProps> = ({
           {[
             { id: 'dashboard' as NavSection, label: tUi('mobileHome', uiLanguage), icon: Home },
             { id: 'lessons' as NavSection, label: tUi('shortLessons', uiLanguage), icon: BookOpen },
-            { id: 'textbook' as NavSection, label: tUi('shortTextbook', uiLanguage), icon: BookText },
+            {
+              id: 'word-helper' as NavSection,
+              label: isSd ? 'جملا' : 'Sentences',
+              icon: MousePointerClick,
+            },
             { id: 'arena' as NavSection, label: tUi('mobileTranslate', uiLanguage), icon: Languages },
           ].map((tab) => {
             const Icon = tab.icon;
@@ -283,9 +398,16 @@ export const AppShell: React.FC<AppShellProps> = ({
             type="button"
             onClick={() => setMobileMenuOpen(true)}
             className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
-              ['games', 'word-helper', 'word-bank', 'mistakes', 'daily-test', 'progress', 'about'].includes(
-                activeSection
-              )
+              [
+                'studio',
+                'games',
+                'textbook',
+                'word-bank',
+                'mistakes',
+                'daily-test',
+                'progress',
+                'about',
+              ].includes(activeSection)
                 ? 'text-[#4338CA] font-semibold'
                 : 'text-[#4E5673]'
             } ${isSd ? 'font-sindhi' : ''}`}
@@ -296,7 +418,7 @@ export const AppShell: React.FC<AppShellProps> = ({
         </div>
       </nav>
 
-      {/* Mobile "More" Bottom Sheet for remaining sections + Language Toggle */}
+      {/* Mobile "More" Bottom Sheet */}
       {mobileMenuOpen && (
         <div className="md:hidden fixed inset-0 z-50 bg-[#14182B]/50 backdrop-blur-xs flex items-end">
           <div className="w-full rounded-t-3xl bg-white p-5 pb-8 shadow-2xl max-h-[84vh] overflow-y-auto">
@@ -320,31 +442,8 @@ export const AppShell: React.FC<AppShellProps> = ({
               </button>
             </div>
 
-            {/* Mobile Language Mode Switcher */}
-            <div className="mb-4 p-2.5 rounded-2xl bg-[#F8F9FC] border border-[#DFE4F0]">
-              <div className={`text-xs font-semibold text-[#4E5673] mb-2 ${isSd ? 'font-sindhi text-right' : ''}`}>
-                {tUi('languageModeLabel', uiLanguage)}
-              </div>
-              <div className="grid grid-cols-3 gap-1.5">
-                {LANG_MODES.map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => onChangeUiLanguage(m.id)}
-                    className={`min-h-[40px] rounded-xl px-2 py-1.5 text-xs font-semibold border transition cursor-pointer ${
-                      uiLanguage === m.id
-                        ? 'bg-[#4338CA] text-white border-[#4338CA]'
-                        : 'bg-white text-[#14182B] border-[#DFE4F0]'
-                    }`}
-                  >
-                    {m.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
             <div className="grid grid-cols-2 gap-2.5">
-              {NAV_ITEMS.map((item) => {
+              {FLAT_NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
                 const active = activeSection === item.id;
                 return (

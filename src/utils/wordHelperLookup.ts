@@ -88,8 +88,10 @@ export function lookupWordInContext(
     };
   }
 
-  if (isSindhi && SINDHI_REVERSE_LEXICON[cleaned]) {
-    const rev = SINDHI_REVERSE_LEXICON[cleaned];
+  const sdLookupKey = cleaned.replace(/[\u200B-\u200D\u2060]/g, '');
+  const revHit = SINDHI_REVERSE_LEXICON[cleaned] || SINDHI_REVERSE_LEXICON[sdLookupKey];
+  if (isSindhi && revHit) {
+    const rev = revHit;
     return {
       entry: {
         key: cleaned,
@@ -243,3 +245,60 @@ export function lookupWordInContext(
     phraseEntry,
   };
 }
+
+function compactGloss(raw: string): string {
+  const first = raw.split('/')[0].replace(/\(.*?\)/g, '').trim();
+  if (!first) return raw.trim();
+  return first.length > 20 ? `${first.slice(0, 19)}…` : first;
+}
+
+/**
+ * Fast, concise inline word meaning for rendering under words in TappableSentence.
+ * Returns null if no clean offline meaning exists for the token.
+ */
+export function getInlineWordMeaning(
+  rawWord: string,
+  lang: 'en' | 'sd',
+  customDict?: Record<string, CustomDictEntry>
+): string | null {
+  const cleaned = cleanToken(rawWord);
+  if (!cleaned || /^_+/.test(cleaned) || /^\d+$/.test(cleaned)) return null;
+
+  if (lang === 'sd' || /[\u0600-\u06FF]/.test(cleaned)) {
+    const sdNoJoin = cleaned.replace(/[\u200B-\u200D\u2060]/g, '');
+    const rev = SINDHI_REVERSE_LEXICON[cleaned] || SINDHI_REVERSE_LEXICON[sdNoJoin];
+    if (rev) return compactGloss(rev.en);
+    const dictHit = WORD_DICTIONARY[cleaned] || WORD_DICTIONARY[sdNoJoin];
+    if (dictHit?.englishEquivalent) return compactGloss(dictHit.englishEquivalent);
+    return null;
+  }
+
+  const lower = cleaned.toLowerCase();
+  if (customDict && customDict[lower]) {
+    return compactGloss(customDict[lower].sd);
+  }
+  const dictHit = WORD_DICTIONARY[lower];
+  if (dictHit) {
+    return compactGloss(dictHit.sindhiMain);
+  }
+  if (OFFLINE_SINDHI_LEXICON[lower]) {
+    return compactGloss(OFFLINE_SINDHI_LEXICON[lower].sd);
+  }
+  const verbHit = VERB_DATABASE.find(
+    (v) =>
+      v.v1 === lower ||
+      v.v2 === lower ||
+      v.v3 === lower ||
+      v.v4 === lower ||
+      v.v5 === lower
+  );
+  if (verbHit) {
+    return compactGloss(verbHit.meaningSd);
+  }
+  const smart = lookupOfflineMeaningSmart(cleaned, customDict);
+  if (smart.found) {
+    return compactGloss(smart.sindhiMeaning);
+  }
+  return null;
+}
+

@@ -1,5 +1,6 @@
 export type NavSection =
   | 'dashboard'
+  | 'studio'
   | 'lessons'
   | 'textbook'
   | 'word-helper'
@@ -234,6 +235,40 @@ export interface CustomSindhiWordEntry {
   pos: string;
 }
 
+export interface LearnedSentenceRecord {
+  id: string;
+  en: string;
+  sd: string;
+  topic: string;
+  level: 1 | 2 | 3 | 4 | 5 | 6 | 7;
+  source: 'tutor' | 'generated';
+  createdAt: string;
+}
+
+export interface LearnedQuizRecord {
+  id: string;
+  topic: string;
+  questionEn: string;
+  questionSd: string;
+  options: string[];
+  correctIndex: number;
+  explanationEn: string;
+  explanationSd: string;
+  source: 'tutor' | 'generated';
+  createdAt: string;
+}
+
+export interface TutorExchangeRecord {
+  id: string;
+  role: 'user' | 'tutor';
+  textEn: string;
+  textSd?: string;
+  extractedWordsCount?: number;
+  extractedSentencesCount?: number;
+  extractedQuizCount?: number;
+  createdAt: string;
+}
+
 export type UILanguagePreference = 'bilingual' | 'sd' | 'en';
 
 export interface StudentState {
@@ -241,6 +276,7 @@ export interface StudentState {
   streak: number;
   bestStreak: number;
   uiLanguage: UILanguagePreference;
+  showInlineMeanings: boolean;
   completedLessonIds: string[];
   passedModuleIds: string[];
   unlockedArenaLevel: number;
@@ -250,6 +286,9 @@ export interface StudentState {
   topicStats: Record<string, TopicStat>;
   wordBank: WordBankEntry[];
   customDictionary: Record<string, CustomSindhiWordEntry>;
+  learnedSentences: LearnedSentenceRecord[];
+  learnedQuizzes: LearnedQuizRecord[];
+  tutorHistory: TutorExchangeRecord[];
   mistakes: MistakeRecord[];
   dailyHistory: DailyTestRecord[];
   savedTextbookLessons: SavedTextbookLesson[];

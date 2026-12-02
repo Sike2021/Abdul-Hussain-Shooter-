@@ -542,7 +542,7 @@ export const TextbookLessonView: React.FC<TextbookLessonViewProps> = ({
                 </div>
 
                 {/* Word-by-Word Cards with English Pronunciation + Sindhi Meaning */}
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-2.5">
                   {sent.words.map((w, wi) => {
                     if (w.pos === 'Punctuation') return null;
                     const selected = activeToken?.toLowerCase() === w.cleaned.toLowerCase();
@@ -551,7 +551,7 @@ export const TextbookLessonView: React.FC<TextbookLessonViewProps> = ({
                         key={wi}
                         type="button"
                         onClick={() => handleWordAction(w.original, w.cleaned, sent.text)}
-                        className={`min-h-[84px] min-w-[96px] rounded-xl border px-3 py-2 text-center transition cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
+                        className={`min-h-[76px] min-w-[96px] rounded-xl border px-3.5 py-2.5 text-center transition cursor-pointer flex flex-col items-center justify-center gap-1 ${
                           selected
                             ? 'border-[#4338CA] bg-[#EEF1F8]'
                             : w.isTricky
@@ -559,22 +559,18 @@ export const TextbookLessonView: React.FC<TextbookLessonViewProps> = ({
                             : 'border-[#DFE4F0] bg-[#F8F9FC] hover:border-[#4338CA]'
                         }`}
                       >
-                        <span className="text-sm font-bold text-[#14182B]">{w.original}</span>
-                        <span className="text-[11px] font-mono text-[#059669]">
-                          /{w.phonetic}/ · {w.sindhiPronunciation}
-                        </span>
+                        <span className="text-base font-bold text-[#14182B]">{w.original}</span>
                         <span
                           dir="rtl"
                           lang="sd"
-                          className={`font-sindhi text-sm font-semibold ${
+                          className={`font-sindhi text-base font-semibold ${
                             w.found ? 'text-[#4338CA]' : 'text-[#4E5673]'
                           }`}
                         >
                           {w.sindhiMeaning}
                         </span>
-                        <span className="text-[10px] text-[#4E5673]">
-                          {w.pos}
-                          {w.pronunciationTip ? ` · ${w.pronunciationTip}` : ''}
+                        <span className="text-[11px] text-[#4E5673]">
+                          /{w.phonetic}/ · {w.pos}
                         </span>
                       </button>
                     );

@@ -2,10 +2,13 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   DailyTestRecord,
   LanguageDirection,
+  LearnedQuizRecord,
+  LearnedSentenceRecord,
   MistakeRecord,
   RankTitle,
   SavedTextbookLesson,
   StudentState,
+  TutorExchangeRecord,
   UILanguagePreference,
   WordBankEntry,
 } from '../types/grammar';
@@ -57,6 +60,7 @@ const INITIAL_STATE: StudentState = {
   streak: 0,
   bestStreak: 0,
   uiLanguage: 'bilingual',
+  showInlineMeanings: true,
   completedLessonIds: [],
   passedModuleIds: [],
   unlockedArenaLevel: 1,
@@ -66,6 +70,9 @@ const INITIAL_STATE: StudentState = {
   topicStats: {},
   wordBank: DEFAULT_WORD_BANK,
   customDictionary: {},
+  learnedSentences: [],
+  learnedQuizzes: [],
+  tutorHistory: [],
   mistakes: [],
   dailyHistory: [],
   savedTextbookLessons: [],
@@ -111,10 +118,15 @@ function loadState(): StudentState {
         parsed.uiLanguage === 'sd' || parsed.uiLanguage === 'en' || parsed.uiLanguage === 'bilingual'
           ? parsed.uiLanguage
           : 'bilingual',
+      showInlineMeanings:
+        typeof parsed.showInlineMeanings === 'boolean' ? parsed.showInlineMeanings : true,
       customDictionary:
         parsed.customDictionary && typeof parsed.customDictionary === 'object'
           ? parsed.customDictionary
           : {},
+      learnedSentences: Array.isArray(parsed.learnedSentences) ? parsed.learnedSentences : [],
+      learnedQuizzes: Array.isArray(parsed.learnedQuizzes) ? parsed.learnedQuizzes : [],
+      tutorHistory: Array.isArray(parsed.tutorHistory) ? parsed.tutorHistory : [],
       savedTextbookLessons: Array.isArray(parsed.savedTextbookLessons)
         ? parsed.savedTextbookLessons
         : [],
@@ -349,6 +361,13 @@ export function useStudentStore() {
     }));
   }, []);
 
+  const toggleInlineMeanings = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      showInlineMeanings: !prev.showInlineMeanings,
+    }));
+  }, []);
+
   const saveCustomWordMeaning = useCallback((word: string, sd: string, pos = 'Custom Word') => {
     const cleanKey = word.trim().toLowerCase();
     const cleanSd = sd.trim();
@@ -359,6 +378,159 @@ export function useStudentStore() {
         ...prev.customDictionary,
         [cleanKey]: { sd: cleanSd, pos: pos.trim() || 'Custom Word' },
       },
+    }));
+  }, []);
+
+  const captureOnlineLearnings = useCallback(
+    (payload: {
+      words?: Array<{
+        word: string;
+        sd: string;
+        pos?: string;
+        exampleEn?: string;
+        exampleSd?: string;
+      }>;
+      sentences?: Array<{ en: string; sd: string; topic?: string; level?: number }>;
+      quizzes?: Array<{
+        topic: string;
+        questionEn: string;
+        questionSd: string;
+        options: string[];
+        correctIndex: number;
+        explanationEn: string;
+        explanationSd: string;
+      }>;
+      source: 'tutor' | 'generated';
+    }) => {
+      const today = new Date().toISOString().slice(0, 10);
+      setState((prev) => {
+        const nextCustomDict = { ...prev.customDictionary };
+        const existingWordBankLower = new Set(prev.wordBank.map((w) => w.word.toLowerCase()));
+        const addedWordBank: WordBankEntry[] = [];
+
+        for (const item of payload.words || []) {
+          const cleanWord = item.word?.trim();
+          const cleanSd = item.sd?.trim();
+          if (!cleanWord || !cleanSd) continue;
+          const lower = cleanWord.toLowerCase();
+          const pos = item.pos?.trim() || 'Online Vocabulary';
+          nextCustomDict[lower] = { sd: cleanSd, pos };
+
+          if (!existingWordBankLower.has(lower)) {
+            existingWordBankLower.add(lower);
+            addedWordBank.push({
+              id: `wb-ai-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              word: cleanWord,
+              sindhiMeaning: cleanSd,
+              alternativeMeanings: [],
+              partOfSpeech: pos,
+              exampleEn: item.exampleEn?.trim() || `Practice using "${cleanWord}" in a sentence.`,
+              exampleSd: item.exampleSd?.trim() || '',
+              isPhrase: cleanWord.includes(' '),
+              learned: false,
+              addedAt: today,
+            });
+          }
+        }
+
+        const existingSentencesLower = new Set(
+          prev.learnedSentences.map((s) => s.en.trim().toLowerCase())
+        );
+        const addedSentences: LearnedSentenceRecord[] = [];
+        for (const s of payload.sentences || []) {
+          const en = s.en?.trim();
+          const sd = s.sd?.trim();
+          if (!en || !sd) continue;
+          const lower = en.toLowerCase();
+          if (existingSentencesLower.has(lower)) continue;
+          existingSentencesLower.add(lower);
+          const rawLvl = Number(s.level);
+          const clampedLvl = (
+            Number.isFinite(rawLvl) ? Math.min(7, Math.max(1, Math.round(rawLvl))) : 3
+          ) as 1 | 2 | 3 | 4 | 5 | 6 | 7;
+          addedSentences.push({
+            id: `ls-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            en,
+            sd,
+            topic: s.topic?.trim() || 'Online Practice',
+            level: clampedLvl,
+            source: payload.source,
+            createdAt: today,
+          });
+        }
+
+        const existingQuizzesLower = new Set(
+          prev.learnedQuizzes.map((q) => q.questionEn.trim().toLowerCase())
+        );
+        const addedQuizzes: LearnedQuizRecord[] = [];
+        for (const q of payload.quizzes || []) {
+          const qEn = q.questionEn?.trim();
+          if (!qEn || !Array.isArray(q.options) || q.options.length < 2) continue;
+          const lower = qEn.toLowerCase();
+          if (existingQuizzesLower.has(lower)) continue;
+          existingQuizzesLower.add(lower);
+          const safeIdx =
+            typeof q.correctIndex === 'number' &&
+            q.correctIndex >= 0 &&
+            q.correctIndex < q.options.length
+              ? q.correctIndex
+              : 0;
+          addedQuizzes.push({
+            id: `lq-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            topic: q.topic?.trim() || 'Online Grammar',
+            questionEn: qEn,
+            questionSd: q.questionSd?.trim() || '',
+            options: q.options.slice(0, 4).map((o) => String(o)),
+            correctIndex: safeIdx,
+            explanationEn: q.explanationEn?.trim() || '',
+            explanationSd: q.explanationSd?.trim() || '',
+            source: payload.source,
+            createdAt: today,
+          });
+        }
+
+        return {
+          ...prev,
+          customDictionary: nextCustomDict,
+          wordBank: [...addedWordBank, ...prev.wordBank].slice(0, 300),
+          learnedSentences: [...addedSentences, ...prev.learnedSentences].slice(0, 500),
+          learnedQuizzes: [...addedQuizzes, ...prev.learnedQuizzes].slice(0, 150),
+        };
+      });
+    },
+    []
+  );
+
+  const appendTutorExchange = useCallback(
+    (entry: Omit<TutorExchangeRecord, 'id' | 'createdAt'>) => {
+      const record: TutorExchangeRecord = {
+        ...entry,
+        id: `tut-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        createdAt: new Date().toISOString(),
+      };
+      setState((prev) => ({
+        ...prev,
+        tutorHistory: [...prev.tutorHistory, record].slice(-40),
+      }));
+    },
+    []
+  );
+
+  const clearTutorHistory = useCallback(() => {
+    setState((prev) => ({ ...prev, tutorHistory: [] }));
+  }, []);
+
+  const deleteLearnedSentence = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      learnedSentences: prev.learnedSentences.filter((s) => s.id !== id),
+    }));
+  }, []);
+
+  const deleteLearnedQuiz = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      learnedQuizzes: prev.learnedQuizzes.filter((q) => q.id !== id),
     }));
   }, []);
 
@@ -381,7 +553,13 @@ export function useStudentStore() {
     saveTextbookLesson,
     deleteTextbookLesson,
     setUiLanguage,
+    toggleInlineMeanings,
     saveCustomWordMeaning,
+    captureOnlineLearnings,
+    appendTutorExchange,
+    clearTutorHistory,
+    deleteLearnedSentence,
+    deleteLearnedQuiz,
     resetProgress,
   };
 }

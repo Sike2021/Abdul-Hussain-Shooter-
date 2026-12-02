@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import { AppShell } from './components/AppShell';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { MeaningsDisplayProvider } from './components/TappableSentence';
 import { WordHelperDrawer } from './components/WordHelperDrawer';
 import { AboutView } from './components/views/AboutView';
 import { DailyTestView } from './components/views/DailyTestView';
@@ -10,6 +11,7 @@ import { GamesView } from './components/views/GamesView';
 import { LessonsView } from './components/views/LessonsView';
 import { MistakeNotebookView } from './components/views/MistakeNotebookView';
 import { ProgressView } from './components/views/ProgressView';
+import { StudyStudioView } from './components/views/StudyStudioView';
 import { TextbookLessonView } from './components/views/TextbookLessonView';
 import { TranslationArenaView } from './components/views/TranslationArenaView';
 import { WordBankView } from './components/views/WordBankView';
@@ -38,7 +40,13 @@ export default function App() {
     saveTextbookLesson,
     deleteTextbookLesson,
     setUiLanguage,
+    toggleInlineMeanings,
     saveCustomWordMeaning,
+    captureOnlineLearnings,
+    appendTutorExchange,
+    clearTutorHistory,
+    deleteLearnedSentence,
+    deleteLearnedQuiz,
     resetProgress,
   } = useStudentStore();
 
@@ -90,7 +98,10 @@ export default function App() {
   };
 
   return (
-    <>
+    <MeaningsDisplayProvider
+      showMeanings={state.showInlineMeanings}
+      customDictionary={state.customDictionary}
+    >
       <AppShell
         activeSection={activeSection}
         onNavigate={(sec) => {
@@ -103,6 +114,8 @@ export default function App() {
         mistakeCount={openMistakeCount}
         uiLanguage={state.uiLanguage}
         onChangeUiLanguage={setUiLanguage}
+        showInlineMeanings={state.showInlineMeanings}
+        onToggleInlineMeanings={toggleInlineMeanings}
       >
         {activeSection === 'dashboard' && (
           <DashboardView
@@ -116,6 +129,23 @@ export default function App() {
               setArenaMixedMode(true);
               setActiveSection('arena');
             }}
+            onTapWord={handleTapWord}
+            activeToken={wordSelection?.token}
+          />
+        )}
+
+        {activeSection === 'studio' && (
+          <StudyStudioView
+            student={state}
+            uiLanguage={state.uiLanguage}
+            onAward={awardActivity}
+            onRecordMistake={recordMistake}
+            onCaptureLearnings={captureOnlineLearnings}
+            onAppendTutorExchange={appendTutorExchange}
+            onClearTutorHistory={clearTutorHistory}
+            onDeleteLearnedSentence={deleteLearnedSentence}
+            onDeleteLearnedQuiz={deleteLearnedQuiz}
+            onNavigate={setActiveSection}
             onTapWord={handleTapWord}
             activeToken={wordSelection?.token}
           />
@@ -151,6 +181,7 @@ export default function App() {
             onTapWord={handleTapWord}
             activeToken={wordSelection?.token}
             customDictionary={state.customDictionary}
+            learnedSentences={state.learnedSentences}
             uiLanguage={state.uiLanguage}
           />
         )}
@@ -178,6 +209,7 @@ export default function App() {
         {activeSection === 'word-bank' && (
           <WordBankView
             words={state.wordBank}
+            customDictionary={state.customDictionary}
             onAddWord={addToWordBank}
             onToggleLearned={toggleWordLearned}
             onRemoveWord={removeWord}
@@ -199,6 +231,8 @@ export default function App() {
           <DailyTestView
             studentName={state.customization.playerName}
             onChangeStudentName={setPlayerName}
+            learnedSentences={state.learnedSentences}
+            learnedQuizzes={state.learnedQuizzes}
             onAward={awardActivity}
             onRecordMistake={recordMistake}
             onRecordDailyTest={recordDailyTest}
@@ -224,6 +258,9 @@ export default function App() {
         }
         onSaveWord={addToWordBank}
         onSaveCustomMeaning={handleSaveCustomMeaning}
+        onCaptureOnlineWord={(payload) =>
+          captureOnlineLearnings({ ...payload, source: 'tutor' })
+        }
         savedWords={state.wordBank}
         uiLanguage={state.uiLanguage}
       />
@@ -240,6 +277,6 @@ export default function App() {
       )}
 
       <OfflineIndicator />
-    </>
+    </MeaningsDisplayProvider>
   );
 }

@@ -8,8 +8,10 @@ import {
   Eye,
   EyeOff,
   Search,
+  Volume2,
 } from 'lucide-react';
 import { ALL_GRAMMAR_MODULES } from '../../data/curriculumModulesPartB';
+import { MASSIVE_SENTENCE_BANK } from '../../data/massiveSentenceBank';
 import { VERB_DATABASE } from '../../data/verbDatabase';
 import {
   BilingualText,
@@ -19,6 +21,7 @@ import {
   SentenceFormExamples,
   StudentState,
 } from '../../types/grammar';
+import { isSpeechSupported, speakWordOffline } from '../../utils/offlinePronunciation';
 import { glossSentenceWordByWord } from '../../utils/offlineSindhiModel';
 import { TappableSentence } from '../TappableSentence';
 
@@ -58,6 +61,22 @@ export const LessonsView: React.FC<LessonsViewProps> = ({
     (m) => m.id === selectedModuleId
   );
   const activeUnit: LessonUnit | undefined = activeModule?.units[selectedUnitIdx];
+  const speechAvailable = isSpeechSupported();
+
+  const relatedBankSentences = useMemo(() => {
+    if (!activeUnit) return [];
+    const unitKey = activeUnit.title.toLowerCase().split('(')[0].trim();
+    const matches = MASSIVE_SENTENCE_BANK.filter((s) => {
+      const t = s.topic.toLowerCase();
+      const tf = s.tenseForm.toLowerCase();
+      return (
+        t.includes(unitKey) ||
+        tf.includes(unitKey) ||
+        unitKey.includes(t)
+      );
+    });
+    return matches.slice(0, 6);
+  }, [activeUnit]);
 
   const filteredVerbs = useMemo(() => {
     const q = verbQuery.trim().toLowerCase();
@@ -623,28 +642,87 @@ export const LessonsView: React.FC<LessonsViewProps> = ({
                     <th className="py-2.5 px-3">V3</th>
                     <th className="py-2.5 px-3">V4</th>
                     <th className="py-2.5 px-3">V5</th>
-                    <th className="py-2.5 px-3">Type</th>
+                    <th className="py-2.5 px-3">English Meaning</th>
                     <th className="py-2.5 px-3 text-right">Sindhi Meaning</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#EEF1F8]">
                   {filteredVerbs.map((v) => (
                     <tr key={v.v1} className="hover:bg-[#F8F9FC]">
-                      <td className="py-2 px-3 font-semibold text-[#4338CA]">{v.v1}</td>
-                      <td className="py-2 px-3 font-mono text-xs">{v.v2}</td>
-                      <td className="py-2 px-3 font-mono text-xs">{v.v3}</td>
-                      <td className="py-2 px-3 font-mono text-xs">{v.v4}</td>
-                      <td className="py-2 px-3 font-mono text-xs">{v.v5}</td>
-                      <td className="py-2 px-3 text-xs text-[#4E5673] capitalize">
-                        {v.type} · {v.transitivity}
+                      <td className="py-2.5 px-3 font-semibold text-[#4338CA]">
+                        <div className="flex items-center gap-1.5">
+                          <span>{v.v1}</span>
+                          {speechAvailable && (
+                            <button
+                              type="button"
+                              onClick={() => speakWordOffline(v.v1, 0.85)}
+                              className="text-[#4E5673] hover:text-[#4338CA] cursor-pointer"
+                              aria-label={`Listen ${v.v1}`}
+                            >
+                              <Volume2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </td>
-                      <td dir="rtl" lang="sd" className="py-2 px-3 font-sindhi text-base text-right text-[#14182B]">
+                      <td className="py-2.5 px-3 font-mono text-xs">{v.v2}</td>
+                      <td className="py-2.5 px-3 font-mono text-xs">{v.v3}</td>
+                      <td className="py-2.5 px-3 font-mono text-xs">{v.v4}</td>
+                      <td className="py-2.5 px-3 font-mono text-xs">{v.v5}</td>
+                      <td className="py-2.5 px-3 text-xs text-[#4E5673]">{v.meaningEn}</td>
+                      <td dir="rtl" lang="sd" className="py-2.5 px-3 font-sindhi text-base font-semibold text-right text-[#14182B]">
                         {v.meaningSd}
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+            </div>
+          </div>
+        )}
+
+        {/* Extra Sentences from 3,700+ Sentence Bank */}
+        {relatedBankSentences.length > 0 && (
+          <div className="pt-4 border-t border-[#DFE4F0] space-y-3">
+            <h2 className="font-display text-base font-bold text-[#14182B]">
+              More Sentences &amp; Meanings for This Topic
+            </h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {relatedBankSentences.map((sent) => (
+                <div
+                  key={sent.id}
+                  className="rounded-xl border border-[#DFE4F0] bg-[#F8F9FC] p-3.5 space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2 text-xs text-[#4E5673]">
+                    <span className="font-semibold text-[#4338CA]">{sent.tenseForm}</span>
+                    {speechAvailable && (
+                      <button
+                        type="button"
+                        onClick={() => speakWordOffline(sent.en, 0.85)}
+                        className="text-[#4338CA] hover:opacity-80 cursor-pointer"
+                        aria-label={`Listen ${sent.en}`}
+                      >
+                        <Volume2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                  <TappableSentence
+                    text={sent.en}
+                    lang="en"
+                    onTapWord={onTapWord}
+                    activeToken={activeToken}
+                    className="text-sm font-semibold text-[#14182B]"
+                  />
+                  <div className="pt-1.5 border-t border-[#DFE4F0]">
+                    <TappableSentence
+                      text={sent.sd}
+                      lang="sd"
+                      onTapWord={onTapWord}
+                      activeToken={activeToken}
+                      className="text-sm text-[#4E5673]"
+                    />
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         )}
