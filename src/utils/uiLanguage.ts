@@ -25,7 +25,7 @@ export const UI_LABELS = {
 
   // Navigation items
   navDashboard: { en: 'Dashboard', sd: 'گهر (Dashboard)' },
-  navStudio: { en: 'Online Study Studio', sd: 'آن لائين اسٽڊي اسٽوڊيو' },
+  navStudio: { en: 'Signify Chat & Translator', sd: 'سگنيفائي چيٽ ۽ مترجم' },
   navLessons: { en: 'Grammar Lessons', sd: 'گرامر جا سبق' },
   navTextbook: { en: 'Textbook Lesson', sd: 'درسي ڪتاب جو سبق' },
   navWordHelper: { en: 'Sentences & Words (3,700+)', sd: 'جملا ۽ لفظ (3,700+)' },
@@ -39,7 +39,7 @@ export const UI_LABELS = {
 
   // Header & Mobile Nav short labels
   shortLessons: { en: 'Lessons', sd: 'سبق' },
-  shortStudio: { en: 'Study Studio', sd: 'اسٽڊي اسٽوڊيو' },
+  shortStudio: { en: 'Signify AI', sd: 'سگنيفائي' },
   shortTextbook: { en: 'Textbook', sd: 'درسي سبق' },
   shortArena: { en: 'Translate', sd: 'ترجمو' },
   shortGames: { en: 'Games', sd: 'رانديون' },

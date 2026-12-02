@@ -258,6 +258,35 @@ export interface LearnedQuizRecord {
   createdAt: string;
 }
 
+export interface WordTranslationBreakdown {
+  word: string;
+  meaning: string;
+  pos: string;
+  whyInSentenceEn: string;
+  whyInSentenceSd: string;
+}
+
+export interface SentenceTranslationBreakdown {
+  original: string;
+  translation: string;
+  topic: string;
+  level: number;
+  howAndWhyEn: string;
+  howAndWhySd: string;
+  wordBreakdown: WordTranslationBreakdown[];
+}
+
+export interface LearnedTranslationRecord {
+  id: string;
+  sourceText: string;
+  sourceLang: 'en' | 'sd';
+  fullTranslation: string;
+  overallHowAndWhyEn: string;
+  overallHowAndWhySd: string;
+  sentences: SentenceTranslationBreakdown[];
+  createdAt: string;
+}
+
 export interface TutorExchangeRecord {
   id: string;
   role: 'user' | 'tutor';
@@ -288,6 +317,7 @@ export interface StudentState {
   customDictionary: Record<string, CustomSindhiWordEntry>;
   learnedSentences: LearnedSentenceRecord[];
   learnedQuizzes: LearnedQuizRecord[];
+  learnedTranslations: LearnedTranslationRecord[];
   tutorHistory: TutorExchangeRecord[];
   mistakes: MistakeRecord[];
   dailyHistory: DailyTestRecord[];

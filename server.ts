@@ -50,6 +50,7 @@ interface TutorChatBody {
     weakTopics?: string[];
     savedWords?: string[];
     recentMistakes?: string[];
+    learnedSentencesCount?: number;
   };
 }
 
@@ -66,6 +67,11 @@ interface TutorWordBody {
   word?: string;
   sentence?: string;
   lang?: 'en' | 'sd';
+}
+
+interface TutorTranslateBody {
+  text?: string;
+  direction?: 'auto' | 'en-to-sd' | 'sd-to-en';
 }
 
 async function startServer() {
@@ -108,11 +114,12 @@ async function startServer() {
     const ctxWords = body.context?.savedWords?.slice(0, 12).join(', ') || 'None yet';
     const ctxWeak = body.context?.weakTopics?.slice(0, 6).join(', ') || 'None yet';
     const ctxMistakes = body.context?.recentMistakes?.slice(0, 4).join(' | ') || 'None yet';
+    const learnedCount = Number(body.context?.learnedSentencesCount || 0);
 
     const prompt = [
-      historyLines ? `Recent chat:\n${historyLines}` : '',
-      `Student context -> Saved words: ${ctxWords}; Weak topics: ${ctxWeak}; Recent mistakes: ${ctxMistakes}`,
-      `Student asks: ${message}`,
+      historyLines ? `Recent conversation:\n${historyLines}` : '',
+      `Student offline memory -> Saved words: ${ctxWords}; Saved online sentences: ${learnedCount}; Weak topics: ${ctxWeak}; Recent mistakes: ${ctxMistakes}`,
+      `Student asks Signify: ${message}`,
     ]
       .filter(Boolean)
       .join('\n\n');
@@ -123,15 +130,18 @@ async function startServer() {
         contents: prompt,
         config: {
           systemInstruction:
-            'You are a friendly bilingual English and Arabic-script Sindhi grammar tutor for school students. Always answer clearly in BOTH natural English and natural Arabic-script Sindhi (سنڌي). Every response must also extract key English vocabulary with concise Arabic-script Sindhi meanings, 2-4 clean bilingual example sentences (level 1-7), and 1 short multiple-choice practice question so the app can automatically save them into the student offline library.',
+            'You are Signify, a warm, intelligent bilingual English and Arabic-script Sindhi tutor chatbot built into a student grammar app. Always explain BOTH "how" and "why" grammar or word meanings work in clear English AND natural Arabic-script Sindhi (سنڌي). Remember the conversation context and student saved words. Extract key vocabulary with concise Arabic-script Sindhi glosses, 2-4 clean bilingual example sentences (level 1-7), and 1 quick multiple-choice practice question so everything silently saves into the student offline memory.',
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,
             properties: {
-              replyEn: { type: Type.STRING, description: 'Clear English explanation or reply.' },
+              replyEn: {
+                type: Type.STRING,
+                description: 'Clear English reply explaining how and why.',
+              },
               replySd: {
                 type: Type.STRING,
-                description: 'Natural Arabic-script Sindhi translation/explanation.',
+                description: 'Natural Arabic-script Sindhi explanation.',
               },
               extractedWords: {
                 type: Type.ARRAY,
@@ -405,6 +415,119 @@ async function startServer() {
       const raw = (response.text ?? '{}').trim();
       const parsed = JSON.parse(raw);
       res.json(parsed);
+    } catch (err) {
+      handleApiError(res, err);
+    }
+  });
+
+  app.post('/api/tutor/translate', async (req: Request, res: Response) => {
+    const ai = getAiClient();
+    if (!ai) {
+      res.status(503).json({
+        error: 'Gemini API key is not configured in server secrets.',
+        code: 'MISSING_KEY',
+      });
+      return;
+    }
+
+    const body = (req.body || {}) as TutorTranslateBody;
+    const text = typeof body.text === 'string' ? body.text.trim() : '';
+    if (!text || text.length > 2000) {
+      res.status(400).json({ error: 'Please enter 1 to 2000 characters to translate.' });
+      return;
+    }
+
+    const hasSindhi = /[\u0600-\u06FF]/.test(text);
+    const direction =
+      body.direction === 'en-to-sd' || body.direction === 'sd-to-en'
+        ? body.direction
+        : hasSindhi
+          ? 'sd-to-en'
+          : 'en-to-sd';
+
+    const prompt = `Translate this text (${
+      direction === 'sd-to-en' ? 'Arabic-script Sindhi -> English' : 'English -> Arabic-script Sindhi'
+    }) and provide sentence-by-sentence AND word-by-word contextual meanings. For every sentence and every word, explain in simple English AND simple Arabic-script Sindhi HOW and WHY that meaning applies according to this exact sentence context.\n\nText:\n${text}`;
+
+    try {
+      const response = await ai.models.generateContent({
+        model: GEMINI_MODEL,
+        contents: prompt,
+        config: {
+          systemInstruction:
+            'You are Signify Contextual Translator for English and Arabic-script Sindhi learners. Break input text into sentences. For each sentence, provide its accurate translation, topic, difficulty level (1-7), bilingual How & Why explanation (how grammar/word-order works and why this meaning fits), and a complete word-by-word breakdown where each word gives its contextual meaning, part of speech, and a concise English + Sindhi reason explaining why that word means that in this sentence.',
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              detectedLang: { type: Type.STRING, description: 'Must be "en" or "sd".' },
+              fullTranslation: { type: Type.STRING },
+              overallHowAndWhyEn: { type: Type.STRING },
+              overallHowAndWhySd: { type: Type.STRING },
+              sentences: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    original: { type: Type.STRING },
+                    translation: { type: Type.STRING },
+                    topic: { type: Type.STRING },
+                    level: { type: Type.INTEGER },
+                    howAndWhyEn: { type: Type.STRING },
+                    howAndWhySd: { type: Type.STRING },
+                    wordBreakdown: {
+                      type: Type.ARRAY,
+                      items: {
+                        type: Type.OBJECT,
+                        properties: {
+                          word: { type: Type.STRING },
+                          meaning: { type: Type.STRING },
+                          pos: { type: Type.STRING },
+                          whyInSentenceEn: { type: Type.STRING },
+                          whyInSentenceSd: { type: Type.STRING },
+                        },
+                        required: [
+                          'word',
+                          'meaning',
+                          'pos',
+                          'whyInSentenceEn',
+                          'whyInSentenceSd',
+                        ],
+                      },
+                    },
+                  },
+                  required: [
+                    'original',
+                    'translation',
+                    'topic',
+                    'level',
+                    'howAndWhyEn',
+                    'howAndWhySd',
+                    'wordBreakdown',
+                  ],
+                },
+              },
+            },
+            required: [
+              'detectedLang',
+              'fullTranslation',
+              'overallHowAndWhyEn',
+              'overallHowAndWhySd',
+              'sentences',
+            ],
+          },
+        },
+      });
+
+      const raw = (response.text ?? '{}').trim();
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      const rawLang = typeof parsed.detectedLang === 'string' ? parsed.detectedLang.toLowerCase() : '';
+      const normalizedLang =
+        rawLang === 'sd' || rawLang.includes('sindhi') || direction === 'sd-to-en' ? 'sd' : 'en';
+      res.json({
+        ...parsed,
+        detectedLang: normalizedLang,
+      });
     } catch (err) {
       handleApiError(res, err);
     }

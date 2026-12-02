@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import { AppShell } from './components/AppShell';
+import { FloatingSignifyDrawer } from './components/FloatingSignifyDrawer';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { MeaningsDisplayProvider } from './components/TappableSentence';
 import { WordHelperDrawer } from './components/WordHelperDrawer';
@@ -47,6 +48,9 @@ export default function App() {
     clearTutorHistory,
     deleteLearnedSentence,
     deleteLearnedQuiz,
+    saveLearnedTranslation,
+    deleteLearnedTranslation,
+    importOfflineDataPack,
     resetProgress,
   } = useStudentStore();
 
@@ -145,6 +149,11 @@ export default function App() {
             onClearTutorHistory={clearTutorHistory}
             onDeleteLearnedSentence={deleteLearnedSentence}
             onDeleteLearnedQuiz={deleteLearnedQuiz}
+            onSaveLearnedTranslation={saveLearnedTranslation}
+            onDeleteLearnedTranslation={deleteLearnedTranslation}
+            onSaveCustomWord={saveCustomWordMeaning}
+            onAddToWordBank={addToWordBank}
+            onImportOfflinePack={importOfflineDataPack}
             onNavigate={setActiveSection}
             onTapWord={handleTapWord}
             activeToken={wordSelection?.token}
@@ -275,6 +284,19 @@ export default function App() {
           <span>{streakBonusNotice}</span>
         </div>
       )}
+
+      {/* Global Floating Signify Chat & Translator Drawer */}
+      <FloatingSignifyDrawer
+        student={state}
+        uiLanguage={state.uiLanguage}
+        hidden={activeSection === 'studio' || Boolean(wordSelection)}
+        onCaptureLearnings={captureOnlineLearnings}
+        onAppendTutorExchange={appendTutorExchange}
+        onSaveLearnedTranslation={saveLearnedTranslation}
+        onOpenFullWorkspace={() => setActiveSection('studio')}
+        onTapWord={handleTapWord}
+        activeToken={wordSelection?.token}
+      />
 
       <OfflineIndicator />
     </MeaningsDisplayProvider>

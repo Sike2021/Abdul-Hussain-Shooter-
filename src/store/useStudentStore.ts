@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  CustomSindhiWordEntry,
   DailyTestRecord,
   LanguageDirection,
   LearnedQuizRecord,
   LearnedSentenceRecord,
+  LearnedTranslationRecord,
   MistakeRecord,
   RankTitle,
   SavedTextbookLesson,
@@ -72,6 +74,7 @@ const INITIAL_STATE: StudentState = {
   customDictionary: {},
   learnedSentences: [],
   learnedQuizzes: [],
+  learnedTranslations: [],
   tutorHistory: [],
   mistakes: [],
   dailyHistory: [],
@@ -126,6 +129,9 @@ function loadState(): StudentState {
           : {},
       learnedSentences: Array.isArray(parsed.learnedSentences) ? parsed.learnedSentences : [],
       learnedQuizzes: Array.isArray(parsed.learnedQuizzes) ? parsed.learnedQuizzes : [],
+      learnedTranslations: Array.isArray(parsed.learnedTranslations)
+        ? parsed.learnedTranslations
+        : [],
       tutorHistory: Array.isArray(parsed.tutorHistory) ? parsed.tutorHistory : [],
       savedTextbookLessons: Array.isArray(parsed.savedTextbookLessons)
         ? parsed.savedTextbookLessons
@@ -534,6 +540,191 @@ export function useStudentStore() {
     }));
   }, []);
 
+  const saveLearnedTranslation = useCallback(
+    (record: Omit<LearnedTranslationRecord, 'id' | 'createdAt'>) => {
+      const today = new Date().toISOString().slice(0, 10);
+      const cleanSource = record.sourceText.trim();
+      if (!cleanSource || !record.fullTranslation.trim()) return;
+
+      setState((prev) => {
+        const nextDict = { ...prev.customDictionary };
+        const existingSentencesLower = new Set(
+          prev.learnedSentences.map((s) => s.en.trim().toLowerCase())
+        );
+        const addedSentences: LearnedSentenceRecord[] = [];
+
+        for (const sent of record.sentences || []) {
+          const isSrcEnglish = record.sourceLang === 'en';
+          const enText = (isSrcEnglish ? sent.original : sent.translation).trim();
+          const sdText = (isSrcEnglish ? sent.translation : sent.original).trim();
+          if (enText && sdText && !existingSentencesLower.has(enText.toLowerCase())) {
+            existingSentencesLower.add(enText.toLowerCase());
+            const rawLvl = Number(sent.level);
+            const lvl = (
+              Number.isFinite(rawLvl) ? Math.min(7, Math.max(1, Math.round(rawLvl))) : 3
+            ) as 1 | 2 | 3 | 4 | 5 | 6 | 7;
+            addedSentences.push({
+              id: `ls-tr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              en: enText,
+              sd: sdText,
+              topic: sent.topic?.trim() || 'Signify Translator',
+              level: lvl,
+              source: 'tutor',
+              createdAt: today,
+            });
+          }
+
+          for (const wb of sent.wordBreakdown || []) {
+            const rawW = wb.word?.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').trim();
+            const rawM = wb.meaning?.trim();
+            if (!rawW || !rawM) continue;
+            if (record.sourceLang === 'en') {
+              nextDict[rawW.toLowerCase()] = { sd: rawM, pos: wb.pos || 'Translated Word' };
+            } else if (/^[a-zA-Z\s'-]+$/.test(rawM) && !rawM.includes(' ')) {
+              nextDict[rawM.toLowerCase()] = { sd: rawW, pos: wb.pos || 'Translated Word' };
+            }
+          }
+        }
+
+        const dedupedTranslations = prev.learnedTranslations.filter(
+          (t) => t.sourceText.trim().toLowerCase() !== cleanSource.toLowerCase()
+        );
+        const newEntry: LearnedTranslationRecord = {
+          ...record,
+          id: `ltr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          createdAt: today,
+        };
+
+        return {
+          ...prev,
+          customDictionary: nextDict,
+          learnedSentences: [...addedSentences, ...prev.learnedSentences].slice(0, 500),
+          learnedTranslations: [newEntry, ...dedupedTranslations].slice(0, 120),
+        };
+      });
+    },
+    []
+  );
+
+  const deleteLearnedTranslation = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      learnedTranslations: prev.learnedTranslations.filter((t) => t.id !== id),
+    }));
+  }, []);
+
+  const importOfflineDataPack = useCallback(
+    (pack: {
+      customDictionary?: Record<string, CustomSindhiWordEntry>;
+      learnedSentences?: LearnedSentenceRecord[];
+      learnedTranslations?: LearnedTranslationRecord[];
+      learnedQuizzes?: LearnedQuizRecord[];
+      wordBank?: WordBankEntry[];
+    }) => {
+      let importedWords = 0;
+      let importedSentences = 0;
+      let importedTranslations = 0;
+
+      setState((prev) => {
+        const nextDict = { ...prev.customDictionary };
+        if (pack.customDictionary && typeof pack.customDictionary === 'object') {
+          for (const [k, v] of Object.entries(pack.customDictionary)) {
+            if (k.trim() && v && typeof v.sd === 'string' && v.sd.trim()) {
+              const key = k.trim().toLowerCase();
+              if (!nextDict[key]) importedWords++;
+              nextDict[key] = { sd: v.sd.trim(), pos: v.pos?.trim() || 'Imported Word' };
+            }
+          }
+        }
+
+        const existingWordBankLower = new Set(prev.wordBank.map((w) => w.word.toLowerCase()));
+        const addedWordBank: WordBankEntry[] = [];
+        if (Array.isArray(pack.wordBank)) {
+          for (const wb of pack.wordBank) {
+            if (!wb?.word || !wb?.sindhiMeaning) continue;
+            const lower = wb.word.trim().toLowerCase();
+            if (!existingWordBankLower.has(lower)) {
+              existingWordBankLower.add(lower);
+              addedWordBank.push({
+                ...wb,
+                id: wb.id || `wb-imp-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+              });
+              importedWords++;
+            }
+          }
+        }
+
+        const existingSentencesLower = new Set(
+          prev.learnedSentences.map((s) => s.en.trim().toLowerCase())
+        );
+        const addedSentences: LearnedSentenceRecord[] = [];
+        if (Array.isArray(pack.learnedSentences)) {
+          for (const s of pack.learnedSentences) {
+            if (!s?.en || !s?.sd) continue;
+            const lower = s.en.trim().toLowerCase();
+            if (!existingSentencesLower.has(lower)) {
+              existingSentencesLower.add(lower);
+              addedSentences.push({
+                ...s,
+                id: s.id || `ls-imp-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+              });
+              importedSentences++;
+            }
+          }
+        }
+
+        const existingTransLower = new Set(
+          prev.learnedTranslations.map((t) => t.sourceText.trim().toLowerCase())
+        );
+        const addedTranslations: LearnedTranslationRecord[] = [];
+        if (Array.isArray(pack.learnedTranslations)) {
+          for (const t of pack.learnedTranslations) {
+            if (!t?.sourceText || !t?.fullTranslation) continue;
+            const lower = t.sourceText.trim().toLowerCase();
+            if (!existingTransLower.has(lower)) {
+              existingTransLower.add(lower);
+              addedTranslations.push({
+                ...t,
+                id: t.id || `ltr-imp-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+              });
+              importedTranslations++;
+            }
+          }
+        }
+
+        const existingQuizLower = new Set(
+          prev.learnedQuizzes.map((q) => q.questionEn.trim().toLowerCase())
+        );
+        const addedQuizzes: LearnedQuizRecord[] = [];
+        if (Array.isArray(pack.learnedQuizzes)) {
+          for (const q of pack.learnedQuizzes) {
+            if (!q?.questionEn || !Array.isArray(q.options)) continue;
+            const lower = q.questionEn.trim().toLowerCase();
+            if (!existingQuizLower.has(lower)) {
+              existingQuizLower.add(lower);
+              addedQuizzes.push({
+                ...q,
+                id: q.id || `lq-imp-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+              });
+            }
+          }
+        }
+
+        return {
+          ...prev,
+          customDictionary: nextDict,
+          wordBank: [...addedWordBank, ...prev.wordBank].slice(0, 300),
+          learnedSentences: [...addedSentences, ...prev.learnedSentences].slice(0, 500),
+          learnedTranslations: [...addedTranslations, ...prev.learnedTranslations].slice(0, 120),
+          learnedQuizzes: [...addedQuizzes, ...prev.learnedQuizzes].slice(0, 150),
+        };
+      });
+
+      return { importedWords, importedSentences, importedTranslations };
+    },
+    []
+  );
+
   const resetProgress = useCallback(() => {
     setState(INITIAL_STATE);
   }, []);
@@ -560,6 +751,9 @@ export function useStudentStore() {
     clearTutorHistory,
     deleteLearnedSentence,
     deleteLearnedQuiz,
+    saveLearnedTranslation,
+    deleteLearnedTranslation,
+    importOfflineDataPack,
     resetProgress,
   };
 }

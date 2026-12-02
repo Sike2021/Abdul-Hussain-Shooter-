@@ -116,7 +116,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-[#C7D2FE] bg-[#EEF1F8] px-4 py-3 text-sm font-semibold text-[#4338CA] hover:bg-[#E0E7FF] active:scale-[0.98] transition cursor-pointer"
             >
               <Sparkles className="h-4 w-4" />
-              <span>{isSd ? 'اسٽڊي اسٽوڊيو (آن لائين + آف لائين)' : 'Online Study Studio'}</span>
+              <span>{isSd ? 'سگنيفائي چيٽ ۽ مترجم' : 'Signify Chat & Translator'}</span>
             </button>
 
             <button
@@ -303,15 +303,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <div className="flex items-center justify-between text-xs text-[#4E5673]">
               <Sparkles className="h-5 w-5 text-[#4338CA]" />
               <span className="font-mono tabular-nums">
-                {student.learnedSentences.length + student.learnedQuizzes.length} SAVED
+                {student.learnedSentences.length +
+                  student.learnedQuizzes.length +
+                  (student.learnedTranslations?.length || 0)}{' '}
+                SAVED
               </span>
             </div>
             <div>
               <div className="font-display text-sm font-bold text-[#14182B]">
-                {isSd ? 'اسٽڊي اسٽوڊيو' : 'Study Studio'}
+                {isSd ? 'سگنيفائي اي آءِ' : 'Signify AI'}
               </div>
               <div className="text-xs text-[#4E5673] mt-0.5">
-                {isSd ? 'آن لائين سکو، آف لائين دهرايو' : 'Talk online, reuse offline'}
+                {isSd ? 'چيٽ، ترجمو ۽ آف لائين اضافو' : 'Chat, translate & save offline'}
               </div>
             </div>
           </button>
