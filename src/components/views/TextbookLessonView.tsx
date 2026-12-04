@@ -17,7 +17,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { MistakeRecord, SavedTextbookLesson } from '../../types/grammar';
+import { MistakeRecord, SavedTextbookLesson, TextbookResumeState } from '../../types/grammar';
 import {
   isSpeechSupported,
   speakSentencesQueue,
@@ -34,6 +34,8 @@ import { tUi, UILanguageMode } from '../../utils/uiLanguage';
 interface TextbookLessonViewProps {
   savedLessons: SavedTextbookLesson[];
   customDictionary?: Record<string, CustomDictEntry>;
+  savedSession?: TextbookResumeState;
+  onUpdateResume?: (session: TextbookResumeState) => void;
   uiLanguage: UILanguageMode;
   onSaveLesson: (title: string, text: string) => void;
   onDeleteLesson: (id: string) => void;
@@ -48,6 +50,8 @@ type StudyLens = 'meanings' | 'reading' | 'memory';
 export const TextbookLessonView: React.FC<TextbookLessonViewProps> = ({
   savedLessons,
   customDictionary,
+  savedSession,
+  onUpdateResume,
   uiLanguage,
   onSaveLesson,
   onDeleteLesson,
@@ -57,11 +61,26 @@ export const TextbookLessonView: React.FC<TextbookLessonViewProps> = ({
   activeToken,
 }) => {
   const isSd = uiLanguage === 'sd';
-  const [lessonTitle, setLessonTitle] = useState(SAMPLE_TEXTBOOK_LESSONS[0].title);
-  const [lessonInput, setLessonInput] = useState(SAMPLE_TEXTBOOK_LESSONS[0].text);
-  const [analyzedText, setAnalyzedText] = useState(SAMPLE_TEXTBOOK_LESSONS[0].text);
-  const [studyLens, setStudyLens] = useState<StudyLens>('meanings');
+  const [lessonTitle, setLessonTitle] = useState(
+    savedSession?.lessonTitle ?? SAMPLE_TEXTBOOK_LESSONS[0].title
+  );
+  const [lessonInput, setLessonInput] = useState(
+    savedSession?.lessonInput ?? SAMPLE_TEXTBOOK_LESSONS[0].text
+  );
+  const [analyzedText, setAnalyzedText] = useState(
+    savedSession?.analyzedText ?? SAMPLE_TEXTBOOK_LESSONS[0].text
+  );
+  const [studyLens, setStudyLens] = useState<StudyLens>(savedSession?.studyLens ?? 'meanings');
   const [showFullTranslation, setShowFullTranslation] = useState<boolean>(true);
+
+  useEffect(() => {
+    onUpdateResume?.({
+      lessonTitle,
+      lessonInput,
+      analyzedText,
+      studyLens,
+    });
+  }, [lessonTitle, lessonInput, analyzedText, studyLens, onUpdateResume]);
 
   // Offline Web Speech TTS controls
   const [speechRate, setSpeechRate] = useState<0.75 | 1.0>(0.75);

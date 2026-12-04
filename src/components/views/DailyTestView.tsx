@@ -10,17 +10,21 @@ import {
   Play,
   RotateCcw,
   Share2,
+  Trophy,
   Volume2,
 } from 'lucide-react';
 import { ALL_GRAMMAR_MODULES } from '../../data/curriculumModulesPartB';
 import { TRANSLATION_ARENA_BANK } from '../../data/translationArenaData';
 import {
   DailyTestRecord,
+  DailyTestResumeState,
+  DailyTestSavedItem,
   LanguageDirection,
   LearnedQuizRecord,
   LearnedSentenceRecord,
   MistakeRecord,
   NavSection,
+  ScoredSessionEntry,
   TranslationQuestion,
 } from '../../types/grammar';
 import {
@@ -44,6 +48,10 @@ interface DailyTestViewProps {
   onChangeStudentName: (name: string) => void;
   learnedSentences?: LearnedSentenceRecord[];
   learnedQuizzes?: LearnedQuizRecord[];
+  savedSession?: DailyTestResumeState;
+  bestDailyTestScore?: number;
+  onUpdateResume?: (session: DailyTestResumeState | undefined) => void;
+  onRecordSessionScore?: (entry: Omit<ScoredSessionEntry, 'id' | 'dateISO'>) => void;
   onAward: (params: {
     points: number;
     isCorrect: boolean;
@@ -100,6 +108,10 @@ export const DailyTestView: React.FC<DailyTestViewProps> = ({
   onChangeStudentName,
   learnedSentences = [],
   learnedQuizzes = [],
+  savedSession,
+  bestDailyTestScore = 0,
+  onUpdateResume,
+  onRecordSessionScore,
   onAward,
   onRecordMistake,
   onRecordDailyTest,
@@ -107,13 +119,48 @@ export const DailyTestView: React.FC<DailyTestViewProps> = ({
   onTapWord,
   activeToken,
 }) => {
-  const [focus, setFocus] = useState<FocusCategory>('70/30 Translation');
-  const [questionCount, setQuestionCount] = useState<number>(10);
-  const [phase, setPhase] = useState<'setup' | 'active' | 'summary'>('setup');
-  const [items, setItems] = useState<UnifiedTestItem[]>([]);
-  const [idx, setIdx] = useState(0);
-  const [answerText, setAnswerText] = useState('');
-  const [pickedOption, setPickedOption] = useState<number | null>(null);
+  const hasActiveSaved = Boolean(
+    savedSession && savedSession.phase === 'active' && savedSession.items.length > 0
+  );
+
+  const [focus, setFocus] = useState<FocusCategory>(
+    hasActiveSaved && FOCUS_OPTIONS.includes(savedSession!.focus as FocusCategory)
+      ? (savedSession!.focus as FocusCategory)
+      : '70/30 Translation'
+  );
+  const [questionCount, setQuestionCount] = useState<number>(
+    hasActiveSaved ? savedSession!.questionCount : 10
+  );
+  const [phase, setPhase] = useState<'setup' | 'active' | 'summary'>(
+    hasActiveSaved ? 'active' : 'setup'
+  );
+  const [items, setItems] = useState<UnifiedTestItem[]>(() => {
+    if (!hasActiveSaved || !savedSession) return [];
+    const learnedTransPool = learnedSentences.map((s, i) =>
+      learnedSentenceToTranslationQuestion(s, i)
+    );
+    const transLookup = [...learnedTransPool, ...TRANSLATION_ARENA_BANK];
+    return savedSession.items.map((si) => ({
+      id: si.id,
+      kind: si.kind,
+      topic: si.topic,
+      prompt: si.prompt,
+      promptSd: si.promptSd,
+      translationItem:
+        si.kind === 'translation'
+          ? transLookup.find((tq) => tq.id === (si.translationQuestionId || si.id))
+          : undefined,
+      options: si.options,
+      correctIndex: si.correctIndex,
+      explanationEn: si.explanationEn,
+      explanationSd: si.explanationSd,
+    }));
+  });
+  const [idx, setIdx] = useState(hasActiveSaved ? savedSession!.idx : 0);
+  const [answerText, setAnswerText] = useState(hasActiveSaved ? savedSession!.answerText : '');
+  const [pickedOption, setPickedOption] = useState<number | null>(
+    hasActiveSaved ? savedSession!.pickedOption : null
+  );
   const [itemOutcome, setItemOutcome] = useState<{
     status: 'correct' | 'partial' | 'review' | 'incorrect';
     points: number;
@@ -130,12 +177,41 @@ export const DailyTestView: React.FC<DailyTestViewProps> = ({
       status: 'correct' | 'partial' | 'review' | 'incorrect';
       points: number;
     }>
-  >([]);
+  >(hasActiveSaved ? savedSession!.results : []);
   const [reportPreviewUrl, setReportPreviewUrl] = useState<string | null>(null);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [showPromptMeanings, setShowPromptMeanings] = useState(false);
 
   const distInfo = get7030Distribution(questionCount);
+
+  useEffect(() => {
+    if (phase === 'active' && items.length > 0) {
+      const savedItems: DailyTestSavedItem[] = items.map((it) => ({
+        id: it.id,
+        kind: it.kind,
+        topic: it.topic,
+        prompt: it.prompt,
+        promptSd: it.promptSd,
+        translationQuestionId: it.translationItem?.id,
+        options: it.options,
+        correctIndex: it.correctIndex,
+        explanationEn: it.explanationEn,
+        explanationSd: it.explanationSd,
+      }));
+      onUpdateResume?.({
+        focus,
+        questionCount,
+        phase,
+        idx,
+        answerText,
+        pickedOption,
+        items: savedItems,
+        results,
+      });
+    } else if (phase !== 'active') {
+      onUpdateResume?.(undefined);
+    }
+  }, [phase, focus, questionCount, idx, answerText, pickedOption, items, results, onUpdateResume]);
 
   const buildReportPayload = (): TeacherReportPayload => {
     const correctCount = results.filter((r) => r.status === 'correct').length;
@@ -402,6 +478,7 @@ export const DailyTestView: React.FC<DailyTestViewProps> = ({
       const sdCount = items.filter((i) => i.translationItem?.direction === 'sd-to-en').length;
       const enCount = items.filter((i) => i.translationItem?.direction === 'en-to-sd').length;
 
+      const totalTestPts = results.reduce((s, r) => s + r.points, 0);
       onRecordDailyTest({
         id: `dt-${Date.now()}`,
         dateISO: new Date().toISOString().slice(0, 10),
@@ -413,8 +490,15 @@ export const DailyTestView: React.FC<DailyTestViewProps> = ({
         partialCount,
         incorrectCount,
         reviewCount: results.filter((r) => r.status === 'review').length,
-        pointsEarned: results.reduce((s, r) => s + r.points, 0),
+        pointsEarned: totalTestPts,
         topicsToRevise: reviseSet,
+      });
+      onRecordSessionScore?.({
+        mode: 'daily-test',
+        label: `Daily Test · ${focus}`,
+        score: totalTestPts,
+        correct: correctCount,
+        total: items.length,
       });
       setPhase('summary');
     } else {
@@ -665,13 +749,20 @@ export const DailyTestView: React.FC<DailyTestViewProps> = ({
   const current = items[idx];
   return (
     <div className="rounded-2xl border border-[#DFE4F0] bg-white p-5 md:p-7 max-w-3xl space-y-5">
-      <div className="flex items-center justify-between text-xs text-[#4E5673]">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#4E5673]">
         <span className="font-semibold text-[#4338CA]">
           {focus} · {current.topic}
         </span>
-        <span className="font-mono font-semibold tabular-nums">
-          Question {idx + 1} / {items.length}
-        </span>
+        <div className="flex items-center gap-3 font-mono font-semibold tabular-nums">
+          <span className="inline-flex items-center gap-1 text-[#059669]">
+            <Trophy className="h-3.5 w-3.5 text-[#F59E0B]" />
+            {results.reduce((s, r) => s + r.points, 0)} pts
+            {bestDailyTestScore > 0 ? ` (Best ${bestDailyTestScore})` : ''}
+          </span>
+          <span>
+            Question {idx + 1} / {items.length}
+          </span>
+        </div>
       </div>
 
       <div className="h-2 w-full rounded-full bg-[#EEF1F8] overflow-hidden">

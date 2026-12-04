@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   ArrowRight,
+  Award,
   BookOpen,
   BookText,
   CalendarCheck,
@@ -8,7 +9,9 @@ import {
   Gamepad2,
   Languages,
   MousePointerClick,
+  Play,
   RotateCw,
+  ShieldCheck,
   Shuffle,
   Sparkles,
   Trophy,
@@ -22,6 +25,7 @@ import {
 import { getRankInfo } from '../../store/useStudentStore';
 import { NavSection, StudentState } from '../../types/grammar';
 import { isSpeechSupported, speakWordOffline } from '../../utils/offlinePronunciation';
+import { computeStudentGrade, getResumeSummary } from '../../utils/resumeBackup';
 import { tUi, UILanguageMode } from '../../utils/uiLanguage';
 import { TappableSentence } from '../TappableSentence';
 
@@ -55,6 +59,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const featuredSentence =
     CURATED_BILINGUAL_SENTENCES[sampleIdx % CURATED_BILINGUAL_SENTENCES.length];
+  const resumeInfo = getResumeSummary(student);
+  const gradeInfo = computeStudentGrade(student);
+  const todayPoints =
+    student.scoreBoard?.todayDate === new Date().toISOString().slice(0, 10)
+      ? student.scoreBoard.todayPoints
+      : 0;
 
   return (
     <div className="space-y-7">
@@ -217,6 +227,132 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <p className={`mt-1 text-xs text-[#4E5673] tabular-nums ${isSd ? 'font-sindhi' : ''}`}>
             {isSd ? `ليول ${student.unlockedArenaLevel} / 7 کليل` : `Arena Level ${student.unlockedArenaLevel} of 7 unlocked`}
           </p>
+        </div>
+      </section>
+
+      {/* Instant Resume + Student Scoreboard Card */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        <div
+          dir={isSd ? 'rtl' : 'ltr'}
+          className={`lg:col-span-7 rounded-2xl border border-[#C7D2FE] bg-white p-5 flex flex-col justify-between gap-4 ${
+            isSd ? 'text-right font-sindhi' : ''
+          }`}
+        >
+          <div className="flex items-start justify-between gap-3 flex-wrap">
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#059669]">
+                <ShieldCheck className="h-4 w-4 shrink-0" />
+                <span>
+                  {isSd
+                    ? 'آٽو-ريزيوم سسٽم فعال · توهان جي محنت محفوظ آهي'
+                    : 'Auto-Resume Active · Progress Saved Automatically'}
+                </span>
+              </div>
+              <h2 className="font-display text-lg font-bold text-[#14182B]">
+                {resumeInfo
+                  ? isSd
+                    ? resumeInfo.titleSd
+                    : resumeInfo.titleEn
+                  : isSd
+                    ? 'سڀ سبق ۽ اسڪور محفوظ آهن'
+                    : 'Ready to Resume Your Grammar Journey'}
+              </h2>
+              <p className="text-xs text-[#4E5673]">
+                {resumeInfo
+                  ? isSd
+                    ? resumeInfo.detailSd
+                    : resumeInfo.detailEn
+                  : isSd
+                    ? 'سبق، ٽيسٽ يا گيم شروع ڪريو — بند ڪرڻ يا ريفريش کان پوءِ به اتان ئي جاري رهندو.'
+                    : 'Start any lesson, daily test, arena round, or game — you can pick up from the exact question anytime.'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            {resumeInfo && (
+              <button
+                type="button"
+                onClick={() => onNavigate(resumeInfo.section)}
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#4338CA] px-4 py-2 text-xs font-semibold text-white hover:bg-[#3730A3] cursor-pointer"
+              >
+                <Play className="h-3.5 w-3.5" />
+                <span>{isSd ? 'جتي ڇڏيو هو اتان جاري رکو' : 'Resume Where I Left Off'}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onNavigate('progress')}
+              className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-[#DFE4F0] bg-[#F8F9FC] px-4 py-2 text-xs font-semibold text-[#14182B] hover:border-[#4338CA] hover:text-[#4338CA] cursor-pointer"
+            >
+              <ShieldCheck className="h-3.5 w-3.5 text-[#4338CA]" />
+              <span>{isSd ? 'ريزيوم ڪوڊ / بيڪ اپ' : 'Save / Restore Resume Code'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Student Live Scoreboard Card */}
+        <div
+          dir={isSd ? 'rtl' : 'ltr'}
+          className={`lg:col-span-5 rounded-2xl border border-[#DFE4F0] bg-white p-5 flex flex-col justify-between gap-4 ${
+            isSd ? 'text-right font-sindhi' : ''
+          }`}
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <div className="text-xs font-semibold text-[#4E5673]">
+                {isSd ? 'شاگرد جو اسڪور ڪارڊ' : 'Student Scoreboard'} · {student.customization.playerName}
+              </div>
+              <div className="mt-1 flex items-baseline gap-2.5">
+                <span className="font-display text-2xl font-bold text-[#4338CA] tabular-nums">
+                  {student.xp} {tUi('pointsUnit', uiLanguage)}
+                </span>
+                <span className="text-xs font-semibold text-[#059669] tabular-nums">
+                  +{todayPoints} {isSd ? 'اڄ' : 'today'}
+                </span>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-[#DFE4F0] bg-[#F8F9FC] px-3 py-2 text-center shrink-0">
+              <div className="text-[10px] font-semibold text-[#4E5673]">
+                {isSd ? 'گريڊ' : 'Grade'}
+              </div>
+              <div className="font-display text-lg font-bold text-[#4338CA] tabular-nums">
+                {gradeInfo.grade}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 text-xs tabular-nums">
+            <div className="rounded-xl bg-[#F8F9FC] border border-[#EEF1F8] p-2.5">
+              <div className="text-[#4E5673]">{isSd ? 'بهترين ٽيسٽ' : 'Best Test'}</div>
+              <div className="mt-0.5 font-bold text-[#14182B]">
+                {student.scoreBoard?.bestDailyTestScore || 0} pts
+              </div>
+            </div>
+            <div className="rounded-xl bg-[#F8F9FC] border border-[#EEF1F8] p-2.5">
+              <div className="text-[#4E5673]">{isSd ? 'بهترين ميدان' : 'Best Arena'}</div>
+              <div className="mt-0.5 font-bold text-[#14182B]">
+                {student.scoreBoard?.bestArenaScore || 0} pts
+              </div>
+            </div>
+            <div className="rounded-xl bg-[#F8F9FC] border border-[#EEF1F8] p-2.5">
+              <div className="text-[#4E5673]">{isSd ? 'سڀ کان سٺي اسٽريڪ' : 'Best Streak'}</div>
+              <div className="mt-0.5 font-bold text-[#F59E0B]">
+                {student.bestStreak}
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('progress')}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#4338CA] hover:underline self-start cursor-pointer"
+          >
+            <Award className="h-3.5 w-3.5" />
+            <span>{isSd ? 'مڪمل اسڪور بورڊ ۽ سرٽيفڪيٽ ڏسو' : 'Open Full Scoreboard & Scorecard PNG'}</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
         </div>
       </section>
 

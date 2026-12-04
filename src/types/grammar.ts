@@ -300,6 +300,121 @@ export interface TutorExchangeRecord {
 
 export type UILanguagePreference = 'bilingual' | 'sd' | 'en';
 
+export interface LessonResumeState {
+  moduleId: string | null;
+  unitIdx: number;
+  quizAnswers: Record<string, number>;
+  quizSubmitted: Record<string, boolean>;
+  wordOnlyReader: boolean;
+}
+
+export interface ArenaResumeState {
+  selectedLevel: number;
+  mixedChallengeMode: boolean;
+  roundSize: 5 | 10;
+  currentIndex: number;
+  answerText: string;
+  questionIds: string[];
+  roundResults: Array<{ questionId: string; res: EvaluationResult }>;
+}
+
+export interface DailyTestSavedItem {
+  id: string;
+  kind: 'translation' | 'mcq';
+  topic: string;
+  prompt: string;
+  promptSd?: string;
+  translationQuestionId?: string;
+  learnedSentenceId?: string;
+  options?: string[];
+  correctIndex?: number;
+  explanationEn: string;
+  explanationSd: string;
+}
+
+export interface DailyTestResumeState {
+  focus: string;
+  questionCount: number;
+  phase: 'setup' | 'active' | 'summary';
+  idx: number;
+  answerText: string;
+  pickedOption: number | null;
+  items: DailyTestSavedItem[];
+  results: Array<{
+    topic: string;
+    prompt: string;
+    studentAnswer: string;
+    correctAnswer: string;
+    status: 'correct' | 'partial' | 'review' | 'incorrect';
+    points: number;
+  }>;
+}
+
+export interface GamesResumeState {
+  activeGame: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G';
+  index: number;
+  builtIndices: number[];
+  textInput: string;
+  selectedIdx: number | null;
+  sessionScore: number;
+  sessionCorrect: number;
+  sessionAttempts: number;
+}
+
+export interface WordHelperResumeState {
+  searchQuery: string;
+  selectedCategory: string;
+  selectedLevel: number;
+  page: number;
+  customText: string;
+}
+
+export interface TextbookResumeState {
+  lessonTitle: string;
+  lessonInput: string;
+  analyzedText: string;
+  studyLens: 'meanings' | 'reading' | 'memory';
+}
+
+export interface ResumeState {
+  lastSection: NavSection;
+  lastActiveAt: string;
+  lessonProgress?: LessonResumeState;
+  arenaSession?: ArenaResumeState;
+  dailyTestSession?: DailyTestResumeState;
+  gamesSession?: GamesResumeState;
+  wordHelperSession?: WordHelperResumeState;
+  textbookSession?: TextbookResumeState;
+}
+
+export interface GameScoreStat {
+  totalScore: number;
+  bestSession: number;
+  correct: number;
+  attempts: number;
+}
+
+export interface ScoredSessionEntry {
+  id: string;
+  dateISO: string;
+  mode: 'lesson' | 'arena' | 'games' | 'daily-test';
+  label: string;
+  score: number;
+  correct: number;
+  total: number;
+}
+
+export interface StudentScoreBoard {
+  todayDate: string;
+  todayPoints: number;
+  todayCorrect: number;
+  todayAttempts: number;
+  bestDailyTestScore: number;
+  bestArenaScore: number;
+  gameHighScores: Record<string, GameScoreStat>;
+  recentSessions: ScoredSessionEntry[];
+}
+
 export interface StudentState {
   xp: number;
   streak: number;
@@ -322,6 +437,8 @@ export interface StudentState {
   mistakes: MistakeRecord[];
   dailyHistory: DailyTestRecord[];
   savedTextbookLessons: SavedTextbookLesson[];
+  resumeState: ResumeState;
+  scoreBoard: StudentScoreBoard;
   // Reserved cleanly for Part 2 Player Editor & Adaptive UI image updates
   customization: {
     playerName: string;

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -10,13 +10,16 @@ import {
   Send,
   Shuffle,
   Sparkles,
+  Trophy,
   Volume2,
 } from 'lucide-react';
 import { TRANSLATION_ARENA_BANK } from '../../data/translationArenaData';
 import {
+  ArenaResumeState,
   EvaluationResult,
   LanguageDirection,
   MistakeRecord,
+  ScoredSessionEntry,
   StudentState,
   TranslationQuestion,
 } from '../../types/grammar';
@@ -35,6 +38,8 @@ interface TranslationArenaViewProps {
     arenaLevel?: number;
   }) => void;
   onRecordMistake: (m: Omit<MistakeRecord, 'id' | 'dateISO' | 'resolved'>) => void;
+  onUpdateResume?: (arenaSession: ArenaResumeState | undefined) => void;
+  onRecordSessionScore?: (entry: Omit<ScoredSessionEntry, 'id' | 'dateISO'>) => void;
   onTapWord: (word: string, sentence: string, lang: 'en' | 'sd') => void;
   activeToken?: string | null;
   initialMixedMode?: boolean;
@@ -54,21 +59,40 @@ export const TranslationArenaView: React.FC<TranslationArenaViewProps> = ({
   student,
   onAward,
   onRecordMistake,
+  onUpdateResume,
+  onRecordSessionScore,
   onTapWord,
   activeToken,
   initialMixedMode = false,
 }) => {
-  const [selectedLevel, setSelectedLevel] = useState<number>(student.unlockedArenaLevel);
-  const [mixedChallengeMode, setMixedChallengeMode] = useState<boolean>(initialMixedMode);
-  const [roundSize, setRoundSize] = useState<5 | 10>(5);
+  const savedArena = student.resumeState?.arenaSession;
+  const hasSavedArena =
+    !initialMixedMode &&
+    Boolean(savedArena && savedArena.questionIds.length > 0 && savedArena.currentIndex < savedArena.questionIds.length);
+
+  const [selectedLevel, setSelectedLevel] = useState<number>(
+    hasSavedArena ? savedArena!.selectedLevel : student.unlockedArenaLevel
+  );
+  const [mixedChallengeMode, setMixedChallengeMode] = useState<boolean>(
+    initialMixedMode ? true : hasSavedArena ? savedArena!.mixedChallengeMode : false
+  );
+  const [roundSize, setRoundSize] = useState<5 | 10>(
+    hasSavedArena ? savedArena!.roundSize : 5
+  );
+  const [restoredQuestionIds, setRestoredQuestionIds] = useState<string[] | null>(
+    hasSavedArena ? savedArena!.questionIds : null
+  );
   const [roundKey, setRoundKey] = useState(0);
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [answerText, setAnswerText] = useState('');
+  const [currentIndex, setCurrentIndex] = useState(
+    hasSavedArena ? savedArena!.currentIndex : 0
+  );
+  const [answerText, setAnswerText] = useState(
+    hasSavedArena ? savedArena!.answerText : ''
+  );
   const [showHint, setShowHint] = useState(false);
   const [showPromptMeanings, setShowPromptMeanings] = useState<boolean>(student.showInlineMeanings);
   const [evaluation, setEvaluation] = useState<EvaluationResult | null>(null);
   const [bannerError, setBannerError] = useState(false);
-  const [roundResults, setRoundResults] = useState<Array<{ q: TranslationQuestion; res: EvaluationResult }>>([]);
   const speechAvailable = isSpeechSupported();
 
   const learnedQuestions = useMemo(
@@ -79,8 +103,36 @@ export const TranslationArenaView: React.FC<TranslationArenaViewProps> = ({
     [student.learnedSentences]
   );
 
+  const [roundResults, setRoundResults] = useState<
+    Array<{ q: TranslationQuestion; res: EvaluationResult }>
+  >(() => {
+    if (!hasSavedArena || !savedArena) return [];
+    const lookupPool = [...learnedQuestions, ...TRANSLATION_ARENA_BANK];
+    return savedArena.roundResults
+      .map((rr) => {
+        const q = lookupPool.find((item) => item.id === rr.questionId);
+        return q ? { q, res: rr.res } : null;
+      })
+      .filter((x): x is { q: TranslationQuestion; res: EvaluationResult } => x !== null);
+  });
+
   const roundData = useMemo(() => {
     const mergedBank = [...learnedQuestions, ...TRANSLATION_ARENA_BANK];
+    if (restoredQuestionIds && restoredQuestionIds.length > 0) {
+      const restoredItems = restoredQuestionIds
+        .map((id) => mergedBank.find((q) => q.id === id))
+        .filter((q): q is TranslationQuestion => Boolean(q));
+      if (restoredItems.length > 0) {
+        const sdCount = restoredItems.filter((i) => i.direction === 'sd-to-en').length;
+        return {
+          items: restoredItems,
+          sdToEnCount: sdCount,
+          enToSdCount: restoredItems.length - sdCount,
+          roundingNote: `Resumed round (${sdCount} SD→EN / ${restoredItems.length - sdCount} EN→SD)`,
+        };
+      }
+    }
+
     if (mixedChallengeMode) {
       const shuffledAll = [...mergedBank].sort(() => Math.random() - 0.5);
       return build7030Set(shuffledAll, roundSize);
@@ -93,12 +145,35 @@ export const TranslationArenaView: React.FC<TranslationArenaViewProps> = ({
     ];
     return build7030Set(prioritized, roundSize);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedLevel, mixedChallengeMode, roundSize, roundKey, learnedQuestions]);
+  }, [selectedLevel, mixedChallengeMode, roundSize, roundKey, restoredQuestionIds]);
 
   const currentQuestion = roundData.items[currentIndex];
   const isFinished = currentIndex >= roundData.items.length;
 
+  useEffect(() => {
+    if (roundData.items.length === 0) return;
+    onUpdateResume?.({
+      selectedLevel,
+      mixedChallengeMode,
+      roundSize,
+      currentIndex,
+      answerText,
+      questionIds: roundData.items.map((q) => q.id),
+      roundResults: roundResults.map((r) => ({ questionId: r.q.id, res: r.res })),
+    });
+  }, [
+    selectedLevel,
+    mixedChallengeMode,
+    roundSize,
+    currentIndex,
+    answerText,
+    roundData.items,
+    roundResults,
+    onUpdateResume,
+  ]);
+
   const startNewRound = (level = selectedLevel, size = roundSize, mixed = mixedChallengeMode) => {
+    setRestoredQuestionIds(null);
     setSelectedLevel(level);
     setMixedChallengeMode(mixed);
     setRoundSize(size);
@@ -116,7 +191,8 @@ export const TranslationArenaView: React.FC<TranslationArenaViewProps> = ({
 
     const result = evaluateTranslationLocal(currentQuestion, answerText);
     setEvaluation(result);
-    setRoundResults((prev) => [...prev, { q: currentQuestion, res: result }]);
+    const nextResults = [...roundResults, { q: currentQuestion, res: result }];
+    setRoundResults(nextResults);
 
     const countsAsPass = result.status === 'correct' || result.status === 'review';
     onAward({
@@ -126,6 +202,20 @@ export const TranslationArenaView: React.FC<TranslationArenaViewProps> = ({
       direction: currentQuestion.direction,
       arenaLevel: selectedLevel,
     });
+
+    if (nextResults.length >= roundData.items.length) {
+      const roundScore = nextResults.reduce((s, r) => s + r.res.pointsEarned, 0);
+      const roundCorrect = nextResults.filter(
+        (r) => r.res.status === 'correct' || r.res.status === 'review'
+      ).length;
+      onRecordSessionScore?.({
+        mode: 'arena',
+        label: mixedChallengeMode ? 'Different Translations Mix' : `Arena Level ${selectedLevel}`,
+        score: roundScore,
+        correct: roundCorrect,
+        total: roundData.items.length,
+      });
+    }
 
     if (result.status === 'incorrect' || result.status === 'partial') {
       onRecordMistake({
@@ -318,8 +408,17 @@ export const TranslationArenaView: React.FC<TranslationArenaViewProps> = ({
               <span className="mx-2" aria-hidden="true">·</span>
               <span className="tabular-nums">{currentQuestion.points} pts</span>
             </div>
-            <div className="text-xs font-mono font-semibold text-[#14182B] tabular-nums">
-              Question {currentIndex + 1} / {roundData.items.length}
+            <div className="flex items-center gap-3 text-xs font-mono font-semibold text-[#14182B] tabular-nums">
+              <span className="inline-flex items-center gap-1 text-[#059669]">
+                <Trophy className="h-3.5 w-3.5 text-[#F59E0B]" />
+                {roundResults.reduce((s, r) => s + r.res.pointsEarned, 0)} pts
+                {student.scoreBoard?.bestArenaScore > 0
+                  ? ` (Best ${student.scoreBoard.bestArenaScore})`
+                  : ''}
+              </span>
+              <span>
+                Question {currentIndex + 1} / {roundData.items.length}
+              </span>
             </div>
           </div>
 

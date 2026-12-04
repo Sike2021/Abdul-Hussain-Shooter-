@@ -7,8 +7,12 @@ import {
   LearnedSentenceRecord,
   LearnedTranslationRecord,
   MistakeRecord,
+  NavSection,
   RankTitle,
+  ResumeState,
   SavedTextbookLesson,
+  ScoredSessionEntry,
+  StudentScoreBoard,
   StudentState,
   TutorExchangeRecord,
   UILanguagePreference,
@@ -16,6 +20,31 @@ import {
 } from '../types/grammar';
 
 const STORAGE_KEY = 'egm_student_state_v1';
+const STORAGE_BACKUP_KEY = 'egm_student_state_backup_v1';
+
+function todayIsoDate(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function createInitialScoreBoard(): StudentScoreBoard {
+  return {
+    todayDate: todayIsoDate(),
+    todayPoints: 0,
+    todayCorrect: 0,
+    todayAttempts: 0,
+    bestDailyTestScore: 0,
+    bestArenaScore: 0,
+    gameHighScores: {},
+    recentSessions: [],
+  };
+}
+
+function createInitialResumeState(): ResumeState {
+  return {
+    lastSection: 'dashboard',
+    lastActiveAt: new Date().toISOString(),
+  };
+}
 
 const DEFAULT_WORD_BANK: WordBankEntry[] = [
   {
@@ -79,6 +108,8 @@ const INITIAL_STATE: StudentState = {
   mistakes: [],
   dailyHistory: [],
   savedTextbookLessons: [],
+  resumeState: createInitialResumeState(),
+  scoreBoard: createInitialScoreBoard(),
   customization: {
     playerName: 'Student Learner',
     avatarImageDataUrl: null,
@@ -109,39 +140,80 @@ export function getRankInfo(xp: number) {
   return { current, next, progressPct };
 }
 
+function hydrateStudentState(parsed: Partial<StudentState>): StudentState {
+  const today = todayIsoDate();
+  const rawScore = parsed.scoreBoard;
+  const isSameDay = rawScore?.todayDate === today;
+
+  return {
+    ...INITIAL_STATE,
+    ...parsed,
+    uiLanguage:
+      parsed.uiLanguage === 'sd' || parsed.uiLanguage === 'en' || parsed.uiLanguage === 'bilingual'
+        ? parsed.uiLanguage
+        : 'bilingual',
+    showInlineMeanings:
+      typeof parsed.showInlineMeanings === 'boolean' ? parsed.showInlineMeanings : true,
+    customDictionary:
+      parsed.customDictionary && typeof parsed.customDictionary === 'object'
+        ? parsed.customDictionary
+        : {},
+    learnedSentences: Array.isArray(parsed.learnedSentences) ? parsed.learnedSentences : [],
+    learnedQuizzes: Array.isArray(parsed.learnedQuizzes) ? parsed.learnedQuizzes : [],
+    learnedTranslations: Array.isArray(parsed.learnedTranslations)
+      ? parsed.learnedTranslations
+      : [],
+    tutorHistory: Array.isArray(parsed.tutorHistory) ? parsed.tutorHistory : [],
+    savedTextbookLessons: Array.isArray(parsed.savedTextbookLessons)
+      ? parsed.savedTextbookLessons
+      : [],
+    resumeState:
+      parsed.resumeState && typeof parsed.resumeState === 'object'
+        ? {
+            ...createInitialResumeState(),
+            ...parsed.resumeState,
+          }
+        : createInitialResumeState(),
+    scoreBoard:
+      rawScore && typeof rawScore === 'object'
+        ? {
+            todayDate: today,
+            todayPoints: isSameDay ? Number(rawScore.todayPoints || 0) : 0,
+            todayCorrect: isSameDay ? Number(rawScore.todayCorrect || 0) : 0,
+            todayAttempts: isSameDay ? Number(rawScore.todayAttempts || 0) : 0,
+            bestDailyTestScore: Number(rawScore.bestDailyTestScore || 0),
+            bestArenaScore: Number(rawScore.bestArenaScore || 0),
+            gameHighScores:
+              rawScore.gameHighScores && typeof rawScore.gameHighScores === 'object'
+                ? rawScore.gameHighScores
+                : {},
+            recentSessions: Array.isArray(rawScore.recentSessions)
+              ? rawScore.recentSessions
+              : [],
+          }
+        : createInitialScoreBoard(),
+    customization: {
+      ...INITIAL_STATE.customization,
+      ...(parsed.customization || {}),
+    },
+  };
+}
+
 function loadState(): StudentState {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(STORAGE_BACKUP_KEY);
     if (!raw) return INITIAL_STATE;
     const parsed = JSON.parse(raw) as Partial<StudentState>;
-    return {
-      ...INITIAL_STATE,
-      ...parsed,
-      uiLanguage:
-        parsed.uiLanguage === 'sd' || parsed.uiLanguage === 'en' || parsed.uiLanguage === 'bilingual'
-          ? parsed.uiLanguage
-          : 'bilingual',
-      showInlineMeanings:
-        typeof parsed.showInlineMeanings === 'boolean' ? parsed.showInlineMeanings : true,
-      customDictionary:
-        parsed.customDictionary && typeof parsed.customDictionary === 'object'
-          ? parsed.customDictionary
-          : {},
-      learnedSentences: Array.isArray(parsed.learnedSentences) ? parsed.learnedSentences : [],
-      learnedQuizzes: Array.isArray(parsed.learnedQuizzes) ? parsed.learnedQuizzes : [],
-      learnedTranslations: Array.isArray(parsed.learnedTranslations)
-        ? parsed.learnedTranslations
-        : [],
-      tutorHistory: Array.isArray(parsed.tutorHistory) ? parsed.tutorHistory : [],
-      savedTextbookLessons: Array.isArray(parsed.savedTextbookLessons)
-        ? parsed.savedTextbookLessons
-        : [],
-      customization: {
-        ...INITIAL_STATE.customization,
-        ...(parsed.customization || {}),
-      },
-    };
+    return hydrateStudentState(parsed);
   } catch {
+    try {
+      const backupRaw = localStorage.getItem(STORAGE_BACKUP_KEY);
+      if (backupRaw) {
+        return hydrateStudentState(JSON.parse(backupRaw) as Partial<StudentState>);
+      }
+    } catch {
+      // ignore backup parse failure
+    }
     return INITIAL_STATE;
   }
 }
@@ -151,8 +223,16 @@ export function useStudentStore() {
   const [streakBonusNotice, setStreakBonusNotice] = useState<string | null>(null);
 
   useEffect(() => {
+    if (typeof navigator !== 'undefined' && navigator.storage?.persist) {
+      navigator.storage.persist().catch(() => {});
+    }
+  }, []);
+
+  useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      const serialized = JSON.stringify(state);
+      localStorage.setItem(STORAGE_KEY, serialized);
+      localStorage.setItem(STORAGE_BACKUP_KEY, serialized);
     } catch {
       // Ignore quota issues cleanly
     }
@@ -217,6 +297,9 @@ export function useStudentStore() {
           }
         }
 
+        const today = todayIsoDate();
+        const sameDay = prev.scoreBoard.todayDate === today;
+
         return {
           ...prev,
           xp: prev.xp + params.points + bonus,
@@ -227,6 +310,13 @@ export function useStudentStore() {
           enToSdStats: nextEnToSd,
           arenaLevelScores: nextArenaScores,
           unlockedArenaLevel: nextUnlockedArena,
+          scoreBoard: {
+            ...prev.scoreBoard,
+            todayDate: today,
+            todayPoints: (sameDay ? prev.scoreBoard.todayPoints : 0) + params.points + bonus,
+            todayCorrect: (sameDay ? prev.scoreBoard.todayCorrect : 0) + (params.isCorrect ? 1 : 0),
+            todayAttempts: (sameDay ? prev.scoreBoard.todayAttempts : 0) + 1,
+          },
         };
       });
     },
@@ -725,8 +815,97 @@ export function useStudentStore() {
     []
   );
 
+  const setLastSection = useCallback((section: NavSection) => {
+    setState((prev) => ({
+      ...prev,
+      resumeState: {
+        ...prev.resumeState,
+        lastSection: section,
+        lastActiveAt: new Date().toISOString(),
+      },
+    }));
+  }, []);
+
+  const updateResumeState = useCallback((patch: Partial<ResumeState>) => {
+    setState((prev) => ({
+      ...prev,
+      resumeState: {
+        ...prev.resumeState,
+        ...patch,
+        lastActiveAt: new Date().toISOString(),
+      },
+    }));
+  }, []);
+
+  const recordGameAttempt = useCallback(
+    (params: { gameId: string; points: number; isCorrect: boolean; sessionScore: number }) => {
+      setState((prev) => {
+        const current = prev.scoreBoard.gameHighScores[params.gameId] || {
+          totalScore: 0,
+          bestSession: 0,
+          correct: 0,
+          attempts: 0,
+        };
+        return {
+          ...prev,
+          scoreBoard: {
+            ...prev.scoreBoard,
+            gameHighScores: {
+              ...prev.scoreBoard.gameHighScores,
+              [params.gameId]: {
+                totalScore: current.totalScore + params.points,
+                bestSession: Math.max(current.bestSession, params.sessionScore),
+                correct: current.correct + (params.isCorrect ? 1 : 0),
+                attempts: current.attempts + 1,
+              },
+            },
+          },
+        };
+      });
+    },
+    []
+  );
+
+  const recordScoredSession = useCallback(
+    (entry: Omit<ScoredSessionEntry, 'id' | 'dateISO'>) => {
+      const today = todayIsoDate();
+      setState((prev) => {
+        const record: ScoredSessionEntry = {
+          ...entry,
+          id: `ses-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+          dateISO: today,
+        };
+        return {
+          ...prev,
+          scoreBoard: {
+            ...prev.scoreBoard,
+            bestDailyTestScore:
+              entry.mode === 'daily-test'
+                ? Math.max(prev.scoreBoard.bestDailyTestScore, entry.score)
+                : prev.scoreBoard.bestDailyTestScore,
+            bestArenaScore:
+              entry.mode === 'arena'
+                ? Math.max(prev.scoreBoard.bestArenaScore, entry.score)
+                : prev.scoreBoard.bestArenaScore,
+            recentSessions: [record, ...prev.scoreBoard.recentSessions].slice(0, 25),
+          },
+        };
+      });
+    },
+    []
+  );
+
+  const restoreFullStudentBackup = useCallback((parsed: Partial<StudentState>) => {
+    const hydrated = hydrateStudentState(parsed);
+    setState(hydrated);
+  }, []);
+
   const resetProgress = useCallback(() => {
-    setState(INITIAL_STATE);
+    setState({
+      ...INITIAL_STATE,
+      resumeState: createInitialResumeState(),
+      scoreBoard: createInitialScoreBoard(),
+    });
   }, []);
 
   return {
@@ -754,6 +933,11 @@ export function useStudentStore() {
     saveLearnedTranslation,
     deleteLearnedTranslation,
     importOfflineDataPack,
+    setLastSection,
+    updateResumeState,
+    recordGameAttempt,
+    recordScoredSession,
+    restoreFullStudentBackup,
     resetProgress,
   };
 }

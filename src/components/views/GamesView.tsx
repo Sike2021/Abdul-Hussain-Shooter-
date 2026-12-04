@@ -1,9 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   Gamepad2,
   RotateCcw,
   Sparkles,
+  Trophy,
   Volume2,
   XCircle,
 } from 'lucide-react';
@@ -16,7 +17,12 @@ import {
   GAME_G_ITEMS,
 } from '../../data/gamesData';
 import { TRANSLATION_ARENA_BANK } from '../../data/translationArenaData';
-import { LanguageDirection, MistakeRecord } from '../../types/grammar';
+import {
+  GameScoreStat,
+  GamesResumeState,
+  LanguageDirection,
+  MistakeRecord,
+} from '../../types/grammar';
 import { isSpeechSupported, speakWordOffline } from '../../utils/offlinePronunciation';
 import {
   build7030Set,
@@ -29,6 +35,15 @@ import { TappableSentence } from '../TappableSentence';
 type GameId = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G';
 
 interface GamesViewProps {
+  savedSession?: GamesResumeState;
+  gameHighScores?: Record<string, GameScoreStat>;
+  onUpdateResume?: (session: GamesResumeState) => void;
+  onRecordGameAttempt?: (params: {
+    gameId: string;
+    points: number;
+    isCorrect: boolean;
+    sessionScore: number;
+  }) => void;
   onAward: (params: {
     points: number;
     isCorrect: boolean;
@@ -51,13 +66,17 @@ const GAME_CARDS: Array<{ id: GameId; title: string; subtitle: string; pointsLab
 ];
 
 export const GamesView: React.FC<GamesViewProps> = ({
+  savedSession,
+  gameHighScores = {},
+  onUpdateResume,
+  onRecordGameAttempt,
   onAward,
   onRecordMistake,
   onTapWord,
   activeToken,
 }) => {
-  const [activeGame, setActiveGame] = useState<GameId>('A');
-  const [index, setIndex] = useState(0);
+  const [activeGame, setActiveGame] = useState<GameId>(savedSession?.activeGame ?? 'A');
+  const [index, setIndex] = useState<number>(savedSession?.index ?? 0);
   const [feedback, setFeedback] = useState<{
     isCorrect: boolean;
     partial?: boolean;
@@ -69,11 +88,56 @@ export const GamesView: React.FC<GamesViewProps> = ({
   } | null>(null);
 
   // Game-specific inputs
-  const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
-  const [builtIndices, setBuiltIndices] = useState<number[]>([]);
-  const [textInput, setTextInput] = useState('');
+  const [selectedIdx, setSelectedIdx] = useState<number | null>(savedSession?.selectedIdx ?? null);
+  const [builtIndices, setBuiltIndices] = useState<number[]>(savedSession?.builtIndices ?? []);
+  const [textInput, setTextInput] = useState<string>(savedSession?.textInput ?? '');
+  const [sessionScore, setSessionScore] = useState<number>(savedSession?.sessionScore ?? 0);
+  const [sessionCorrect, setSessionCorrect] = useState<number>(savedSession?.sessionCorrect ?? 0);
+  const [sessionAttempts, setSessionAttempts] = useState<number>(savedSession?.sessionAttempts ?? 0);
   const [gameDSeed, setGameDSeed] = useState(0);
   const speechAvailable = isSpeechSupported();
+
+  useEffect(() => {
+    onUpdateResume?.({
+      activeGame,
+      index,
+      builtIndices,
+      textInput,
+      selectedIdx,
+      sessionScore,
+      sessionCorrect,
+      sessionAttempts,
+    });
+  }, [
+    activeGame,
+    index,
+    builtIndices,
+    textInput,
+    selectedIdx,
+    sessionScore,
+    sessionCorrect,
+    sessionAttempts,
+    onUpdateResume,
+  ]);
+
+  const awardGameActivity = (params: {
+    points: number;
+    isCorrect: boolean;
+    topic: string;
+    direction?: LanguageDirection;
+  }) => {
+    const nextScore = sessionScore + params.points;
+    setSessionScore(nextScore);
+    setSessionCorrect((c) => c + (params.isCorrect ? 1 : 0));
+    setSessionAttempts((a) => a + 1);
+    onRecordGameAttempt?.({
+      gameId: activeGame,
+      points: params.points,
+      isCorrect: params.isCorrect,
+      sessionScore: nextScore,
+    });
+    onAward(params);
+  };
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const gameDItems = useMemo(() => build7030Set(TRANSLATION_ARENA_BANK, 10).items, [activeGame === 'D', gameDSeed]);
@@ -88,6 +152,9 @@ export const GamesView: React.FC<GamesViewProps> = ({
   const switchGame = (g: GameId) => {
     setActiveGame(g);
     setIndex(0);
+    setSessionScore(0);
+    setSessionCorrect(0);
+    setSessionAttempts(0);
     if (g === 'D') setGameDSeed((s) => s + 1);
     resetRoundState();
   };
@@ -123,24 +190,34 @@ export const GamesView: React.FC<GamesViewProps> = ({
       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
         {GAME_CARDS.map((g) => {
           const isActive = activeGame === g.id;
+          const best = gameHighScores[g.id]?.bestSession || 0;
           return (
             <button
               key={g.id}
               type="button"
               onClick={() => switchGame(g.id)}
-              className={`min-h-[64px] rounded-xl border p-3 text-left transition cursor-pointer ${
+              className={`min-h-[68px] rounded-xl border p-3 text-left transition cursor-pointer ${
                 isActive
                   ? 'bg-[#4338CA] text-white border-[#4338CA]'
                   : 'bg-white text-[#14182B] border-[#DFE4F0] hover:border-[#4338CA]'
               }`}
             >
-              <div className="flex items-center justify-between text-[11px] font-semibold">
+              <div className="flex items-center justify-between text-[11px] font-semibold tabular-nums">
                 <span>Game {g.id}</span>
                 <span className={isActive ? 'text-[#F59E0B]' : 'text-[#4E5673]'}>{g.pointsLabel}</span>
               </div>
               <div className="mt-1 text-xs font-bold leading-snug">
                 {g.title.replace(`Game ${g.id} · `, '')}
               </div>
+              {best > 0 && (
+                <div
+                  className={`mt-1 text-[10px] font-mono tabular-nums ${
+                    isActive ? 'text-white/85' : 'text-[#059669]'
+                  }`}
+                >
+                  Best: {best} pts
+                </div>
+              )}
             </button>
           );
         })}
@@ -155,9 +232,15 @@ export const GamesView: React.FC<GamesViewProps> = ({
               {GAME_CARDS.find((g) => g.id === activeGame)?.title}
             </h2>
           </div>
-          <div className="flex items-center gap-3 text-xs text-[#4E5673]">
-            <span>{GAME_CARDS.find((g) => g.id === activeGame)?.subtitle}</span>
-            <span className="font-mono font-semibold text-[#4338CA] tabular-nums">
+          <div className="flex flex-wrap items-center gap-3 text-xs text-[#4E5673] tabular-nums">
+            <span className="inline-flex items-center gap-1 font-bold text-[#059669]">
+              <Trophy className="h-3.5 w-3.5 text-[#F59E0B]" />
+              Score: {sessionScore} pts ({sessionCorrect}/{sessionAttempts})
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>Best: {gameHighScores[activeGame]?.bestSession || 0} pts</span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono font-semibold text-[#4338CA]">
               #{(index % totalForActive) + 1} / {totalForActive}
             </span>
           </div>
@@ -171,7 +254,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
             setSelectedIdx(optIdx);
             const ok = optIdx === q.correctIndex;
             const pts = ok ? 10 : 0;
-            onAward({ points: pts, isCorrect: ok, topic: q.topic });
+            awardGameActivity({ points: pts, isCorrect: ok, topic: q.topic });
             if (!ok) {
               onRecordMistake({
                 source: 'games',
@@ -237,7 +320,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
             const normTarget = normalizeEnglish(q.targetSentence);
             const ok = normBuilt === normTarget;
             const pts = ok ? 20 : 0;
-            onAward({ points: pts, isCorrect: ok, topic: q.topic });
+            awardGameActivity({ points: pts, isCorrect: ok, topic: q.topic });
             if (!ok) {
               onRecordMistake({
                 source: 'games',
@@ -355,7 +438,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
             setSelectedIdx(optIdx);
             const ok = optIdx === q.correctOptionIndex;
             const pts = ok ? 20 : 0;
-            onAward({ points: pts, isCorrect: ok, topic: q.topic });
+            awardGameActivity({ points: pts, isCorrect: ok, topic: q.topic });
             if (!ok) {
               onRecordMistake({
                 source: 'games',
@@ -418,7 +501,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
             if (feedback) return;
             const evalRes = evaluateTranslationLocal(q, textInput);
             const ok = evalRes.status === 'correct' || evalRes.status === 'review';
-            onAward({ points: evalRes.pointsEarned, isCorrect: ok, topic: q.topic, direction: q.direction });
+            awardGameActivity({ points: evalRes.pointsEarned, isCorrect: ok, topic: q.topic, direction: q.direction });
             if (evalRes.status === 'incorrect' || evalRes.status === 'partial') {
               onRecordMistake({
                 source: 'games',
@@ -507,7 +590,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
             }
 
             const pts = ok ? 30 : 0;
-            onAward({ points: pts, isCorrect: ok, topic: q.topic });
+            awardGameActivity({ points: pts, isCorrect: ok, topic: q.topic });
             if (!ok) {
               onRecordMistake({
                 source: 'games',
@@ -567,7 +650,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
             setSelectedIdx(optIdx);
             const ok = optIdx === q.correctIndex;
             const pts = ok ? 10 : 0;
-            onAward({ points: pts, isCorrect: ok, topic: 'Identify the Tense' });
+            awardGameActivity({ points: pts, isCorrect: ok, topic: 'Identify the Tense' });
             if (!ok) {
               onRecordMistake({
                 source: 'games',
@@ -645,7 +728,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
             const normStudent = normalizeEnglish(textInput);
             const ok = q.acceptedAnswers.some((ans) => normalizeEnglish(ans) === normStudent);
             const pts = ok ? 20 : 0;
-            onAward({
+            awardGameActivity({
               points: pts,
               isCorrect: ok,
               topic: q.mode === 'voice' ? 'Active & Passive Voice' : 'Direct & Indirect Speech',

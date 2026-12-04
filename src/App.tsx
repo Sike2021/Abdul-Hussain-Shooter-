@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import { AppShell } from './components/AppShell';
 import { FloatingSignifyDrawer } from './components/FloatingSignifyDrawer';
@@ -18,14 +18,19 @@ import { TranslationArenaView } from './components/views/TranslationArenaView';
 import { WordBankView } from './components/views/WordBankView';
 import { WordHelperView } from './components/views/WordHelperView';
 import { getRankInfo, useStudentStore } from './store/useStudentStore';
-import { ActiveWordSelection, NavSection } from './types/grammar';
+import {
+  ActiveWordSelection,
+  ArenaResumeState,
+  DailyTestResumeState,
+  GamesResumeState,
+  LessonResumeState,
+  NavSection,
+  TextbookResumeState,
+  WordHelperResumeState,
+} from './types/grammar';
 import { lookupWordInContext } from './utils/wordHelperLookup';
 
 export default function App() {
-  const [activeSection, setActiveSection] = useState<NavSection>('dashboard');
-  const [arenaMixedMode, setArenaMixedMode] = useState<boolean>(false);
-  const [wordSelection, setWordSelection] = useState<ActiveWordSelection | null>(null);
-
   const {
     state,
     streakBonusNotice,
@@ -51,11 +56,73 @@ export default function App() {
     saveLearnedTranslation,
     deleteLearnedTranslation,
     importOfflineDataPack,
+    setLastSection,
+    updateResumeState,
+    recordGameAttempt,
+    recordScoredSession,
+    restoreFullStudentBackup,
     resetProgress,
   } = useStudentStore();
 
+  const [activeSection, setActiveSection] = useState<NavSection>(
+    () => state.resumeState?.lastSection || 'dashboard'
+  );
+  const [arenaMixedMode, setArenaMixedMode] = useState<boolean>(false);
+  const [wordSelection, setWordSelection] = useState<ActiveWordSelection | null>(null);
+
   const rankInfo = getRankInfo(state.xp);
   const openMistakeCount = state.mistakes.filter((m) => !m.resolved).length;
+
+  const handleNavigate = useCallback(
+    (sec: NavSection) => {
+      if (sec === 'arena') setArenaMixedMode(false);
+      setActiveSection(sec);
+      setLastSection(sec);
+    },
+    [setLastSection]
+  );
+
+  const updateLessonResume = useCallback(
+    (lessonProgress: LessonResumeState) => {
+      updateResumeState({ lessonProgress });
+    },
+    [updateResumeState]
+  );
+
+  const updateTextbookResume = useCallback(
+    (textbookSession: TextbookResumeState) => {
+      updateResumeState({ textbookSession });
+    },
+    [updateResumeState]
+  );
+
+  const updateWordHelperResume = useCallback(
+    (wordHelperSession: WordHelperResumeState) => {
+      updateResumeState({ wordHelperSession });
+    },
+    [updateResumeState]
+  );
+
+  const updateArenaResume = useCallback(
+    (arenaSession: ArenaResumeState | undefined) => {
+      updateResumeState({ arenaSession });
+    },
+    [updateResumeState]
+  );
+
+  const updateGamesResume = useCallback(
+    (gamesSession: GamesResumeState) => {
+      updateResumeState({ gamesSession });
+    },
+    [updateResumeState]
+  );
+
+  const updateDailyTestResume = useCallback(
+    (dailyTestSession: DailyTestResumeState | undefined) => {
+      updateResumeState({ dailyTestSession });
+    },
+    [updateResumeState]
+  );
 
   const handleTapWord = (word: string, sentence: string, lang: 'en' | 'sd') => {
     setWordSelection((prev) => {
@@ -108,10 +175,7 @@ export default function App() {
     >
       <AppShell
         activeSection={activeSection}
-        onNavigate={(sec) => {
-          if (sec === 'arena') setArenaMixedMode(false);
-          setActiveSection(sec);
-        }}
+        onNavigate={handleNavigate}
         xp={state.xp}
         rankTitle={rankInfo.current.rank}
         streak={state.streak}
@@ -125,13 +189,11 @@ export default function App() {
           <DashboardView
             student={state}
             uiLanguage={state.uiLanguage}
-            onNavigate={(sec) => {
-              if (sec === 'arena') setArenaMixedMode(false);
-              setActiveSection(sec);
-            }}
+            onNavigate={handleNavigate}
             onStartMixedTranslations={() => {
               setArenaMixedMode(true);
               setActiveSection('arena');
+              setLastSection('arena');
             }}
             onTapWord={handleTapWord}
             activeToken={wordSelection?.token}
@@ -154,7 +216,7 @@ export default function App() {
             onSaveCustomWord={saveCustomWordMeaning}
             onAddToWordBank={addToWordBank}
             onImportOfflinePack={importOfflineDataPack}
-            onNavigate={setActiveSection}
+            onNavigate={handleNavigate}
             onTapWord={handleTapWord}
             activeToken={wordSelection?.token}
           />
@@ -166,6 +228,8 @@ export default function App() {
             onCompleteLesson={completeLesson}
             onAward={awardActivity}
             onRecordMistake={recordMistake}
+            onUpdateResume={updateLessonResume}
+            onRecordSessionScore={recordScoredSession}
             onTapWord={handleTapWord}
             activeToken={wordSelection?.token}
           />
@@ -175,6 +239,8 @@ export default function App() {
           <TextbookLessonView
             savedLessons={state.savedTextbookLessons}
             customDictionary={state.customDictionary}
+            savedSession={state.resumeState?.textbookSession}
+            onUpdateResume={updateTextbookResume}
             uiLanguage={state.uiLanguage}
             onSaveLesson={saveTextbookLesson}
             onDeleteLesson={deleteTextbookLesson}
@@ -191,6 +257,8 @@ export default function App() {
             activeToken={wordSelection?.token}
             customDictionary={state.customDictionary}
             learnedSentences={state.learnedSentences}
+            savedSession={state.resumeState?.wordHelperSession}
+            onUpdateResume={updateWordHelperResume}
             uiLanguage={state.uiLanguage}
           />
         )}
@@ -200,6 +268,8 @@ export default function App() {
             student={state}
             onAward={awardActivity}
             onRecordMistake={recordMistake}
+            onUpdateResume={updateArenaResume}
+            onRecordSessionScore={recordScoredSession}
             onTapWord={handleTapWord}
             activeToken={wordSelection?.token}
             initialMixedMode={arenaMixedMode}
@@ -208,6 +278,10 @@ export default function App() {
 
         {activeSection === 'games' && (
           <GamesView
+            savedSession={state.resumeState?.gamesSession}
+            gameHighScores={state.scoreBoard?.gameHighScores}
+            onUpdateResume={updateGamesResume}
+            onRecordGameAttempt={recordGameAttempt}
             onAward={awardActivity}
             onRecordMistake={recordMistake}
             onTapWord={handleTapWord}
@@ -242,17 +316,28 @@ export default function App() {
             onChangeStudentName={setPlayerName}
             learnedSentences={state.learnedSentences}
             learnedQuizzes={state.learnedQuizzes}
+            savedSession={state.resumeState?.dailyTestSession}
+            bestDailyTestScore={state.scoreBoard?.bestDailyTestScore}
+            onUpdateResume={updateDailyTestResume}
+            onRecordSessionScore={recordScoredSession}
             onAward={awardActivity}
             onRecordMistake={recordMistake}
             onRecordDailyTest={recordDailyTest}
-            onNavigate={setActiveSection}
+            onNavigate={handleNavigate}
             onTapWord={handleTapWord}
             activeToken={wordSelection?.token}
           />
         )}
 
         {activeSection === 'progress' && (
-          <ProgressView student={state} onResetProgress={resetProgress} />
+          <ProgressView
+            student={state}
+            uiLanguage={state.uiLanguage}
+            onChangeStudentName={setPlayerName}
+            onRestoreBackup={restoreFullStudentBackup}
+            onResetProgress={resetProgress}
+            onNavigate={handleNavigate}
+          />
         )}
 
         {activeSection === 'about' && <AboutView uiLanguage={state.uiLanguage} />}
@@ -293,7 +378,7 @@ export default function App() {
         onCaptureLearnings={captureOnlineLearnings}
         onAppendTutorExchange={appendTutorExchange}
         onSaveLearnedTranslation={saveLearnedTranslation}
-        onOpenFullWorkspace={() => setActiveSection('studio')}
+        onOpenFullWorkspace={() => handleNavigate('studio')}
         onTapWord={handleTapWord}
         activeToken={wordSelection?.token}
       />

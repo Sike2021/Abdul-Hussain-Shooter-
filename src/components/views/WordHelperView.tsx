@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookOpenCheck,
   CheckCircle2,
@@ -27,7 +27,7 @@ import {
   getOfflineModelMetadata,
   installOfflineSindhiModel,
 } from '../../utils/offlineSindhiModel';
-import { LearnedSentenceRecord } from '../../types/grammar';
+import { LearnedSentenceRecord, WordHelperResumeState } from '../../types/grammar';
 import { UILanguageMode } from '../../utils/uiLanguage';
 import { detectSentenceLanguage } from '../../utils/wordHelperLookup';
 import { TappableSentence } from '../TappableSentence';
@@ -37,6 +37,8 @@ interface WordHelperViewProps {
   activeToken?: string | null;
   customDictionary?: Record<string, CustomDictEntry>;
   learnedSentences?: LearnedSentenceRecord[];
+  savedSession?: WordHelperResumeState;
+  onUpdateResume?: (session: WordHelperResumeState) => void;
   uiLanguage?: UILanguageMode;
 }
 
@@ -47,14 +49,30 @@ export const WordHelperView: React.FC<WordHelperViewProps> = ({
   activeToken,
   customDictionary,
   learnedSentences = [],
+  savedSession,
+  onUpdateResume,
   uiLanguage = 'bilingual',
 }) => {
   const isSd = uiLanguage === 'sd';
-  const [customText, setCustomText] = useState('Ali was riding a bicycle yesterday.');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<string>('All');
-  const [selectedLevel, setSelectedLevel] = useState<number>(0);
-  const [page, setPage] = useState(1);
+  const [customText, setCustomText] = useState(
+    savedSession?.customText ?? 'Ali was riding a bicycle yesterday.'
+  );
+  const [searchQuery, setSearchQuery] = useState(savedSession?.searchQuery ?? '');
+  const [selectedCategory, setSelectedCategory] = useState<string>(
+    savedSession?.selectedCategory ?? 'All'
+  );
+  const [selectedLevel, setSelectedLevel] = useState<number>(savedSession?.selectedLevel ?? 0);
+  const [page, setPage] = useState(savedSession?.page ?? 1);
+
+  useEffect(() => {
+    onUpdateResume?.({
+      searchQuery,
+      selectedCategory,
+      selectedLevel,
+      page,
+      customText,
+    });
+  }, [searchQuery, selectedCategory, selectedLevel, page, customText, onUpdateResume]);
 
   const [modelStatus, setModelStatus] = useState(() => getOfflineModelMetadata());
   const [downloading, setDownloading] = useState(false);

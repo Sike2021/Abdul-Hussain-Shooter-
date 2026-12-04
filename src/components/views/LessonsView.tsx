@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
@@ -8,6 +8,7 @@ import {
   Eye,
   EyeOff,
   Search,
+  Trophy,
   Volume2,
 } from 'lucide-react';
 import { ALL_GRAMMAR_MODULES } from '../../data/curriculumModulesPartB';
@@ -16,8 +17,10 @@ import { VERB_DATABASE } from '../../data/verbDatabase';
 import {
   BilingualText,
   GrammarModule,
+  LessonResumeState,
   LessonUnit,
   MistakeRecord,
+  ScoredSessionEntry,
   SentenceFormExamples,
   StudentState,
 } from '../../types/grammar';
@@ -30,6 +33,8 @@ interface LessonsViewProps {
   onCompleteLesson: (lessonId: string, moduleId?: string, passModule?: boolean) => void;
   onAward: (params: { points: number; isCorrect: boolean; topic: string }) => void;
   onRecordMistake: (m: Omit<MistakeRecord, 'id' | 'dateISO' | 'resolved'>) => void;
+  onUpdateResume?: (lessonProgress: LessonResumeState) => void;
+  onRecordSessionScore?: (entry: Omit<ScoredSessionEntry, 'id' | 'dateISO'>) => void;
   onTapWord: (word: string, sentence: string, lang: 'en' | 'sd') => void;
   activeToken?: string | null;
 }
@@ -45,22 +50,46 @@ export const LessonsView: React.FC<LessonsViewProps> = ({
   onCompleteLesson,
   onAward,
   onRecordMistake,
+  onUpdateResume,
+  onRecordSessionScore,
   onTapWord,
   activeToken,
 }) => {
-  const [selectedModuleId, setSelectedModuleId] = useState<string | null>(null);
-  const [selectedUnitIdx, setSelectedUnitIdx] = useState(0);
+  const savedLesson = student.resumeState?.lessonProgress;
+  const [selectedModuleId, setSelectedModuleId] = useState<string | null>(
+    savedLesson?.moduleId ?? null
+  );
+  const [selectedUnitIdx, setSelectedUnitIdx] = useState<number>(savedLesson?.unitIdx ?? 0);
   const [verbQuery, setVerbQuery] = useState('');
   const [verbFilter, setVerbFilter] = useState<'all' | 'regular' | 'irregular'>('all');
-  const [quizAnswers, setQuizAnswers] = useState<Record<string, number>>({});
-  const [quizSubmitted, setQuizSubmitted] = useState<Record<string, boolean>>({});
-  const [wordOnlyReader, setWordOnlyReader] = useState<boolean>(false);
+  const [quizAnswers, setQuizAnswers] = useState<Record<string, number>>(
+    savedLesson?.quizAnswers ?? {}
+  );
+  const [quizSubmitted, setQuizSubmitted] = useState<Record<string, boolean>>(
+    savedLesson?.quizSubmitted ?? {}
+  );
+  const [wordOnlyReader, setWordOnlyReader] = useState<boolean>(
+    savedLesson?.wordOnlyReader ?? false
+  );
   const [revealedExamples, setRevealedExamples] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    onUpdateResume?.({
+      moduleId: selectedModuleId,
+      unitIdx: selectedUnitIdx,
+      quizAnswers,
+      quizSubmitted,
+      wordOnlyReader,
+    });
+  }, [selectedModuleId, selectedUnitIdx, quizAnswers, quizSubmitted, wordOnlyReader, onUpdateResume]);
 
   const activeModule: GrammarModule | undefined = ALL_GRAMMAR_MODULES.find(
     (m) => m.id === selectedModuleId
   );
-  const activeUnit: LessonUnit | undefined = activeModule?.units[selectedUnitIdx];
+  const safeUnitIdx = activeModule
+    ? Math.min(selectedUnitIdx, Math.max(0, activeModule.units.length - 1))
+    : 0;
+  const activeUnit: LessonUnit | undefined = activeModule?.units[safeUnitIdx];
   const speechAvailable = isSpeechSupported();
 
   const relatedBankSentences = useMemo(() => {
@@ -135,6 +164,14 @@ export const LessonsView: React.FC<LessonsViewProps> = ({
     }
 
     setQuizSubmitted((prev) => ({ ...prev, ...newSubmitted }));
+
+    onRecordSessionScore?.({
+      mode: 'lesson',
+      label: `${module.title} · ${unit.title}`,
+      score: correctCount * 10,
+      correct: correctCount,
+      total: unit.practice.length,
+    });
 
     const allDoneInModule = module.units.every(
       (u) => u.id === unit.id || student.completedLessonIds.includes(u.id)
@@ -729,12 +766,22 @@ export const LessonsView: React.FC<LessonsViewProps> = ({
 
         {/* Unit Practice Questions */}
         <div className="pt-4 border-t border-[#DFE4F0] space-y-4">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-display text-lg font-bold text-[#14182B] flex items-center gap-2">
               <BookOpen className="h-5 w-5 text-[#4338CA]" />
               <span>Practice Check</span>
             </h2>
-            <span className="text-xs text-[#4E5673]">10 pts per correct answer</span>
+            <div className="flex items-center gap-3 text-xs text-[#4E5673] tabular-nums">
+              {unitAlreadySubmitted && (
+                <span className="inline-flex items-center gap-1 font-bold text-[#059669]">
+                  <Trophy className="h-3.5 w-3.5" />
+                  Score:{' '}
+                  {activeUnit.practice.filter((q) => quizAnswers[q.id] === q.correctIndex).length * 10} /{' '}
+                  {activeUnit.practice.length * 10} pts
+                </span>
+              )}
+              <span>10 pts per correct answer</span>
+            </div>
           </div>
 
           {activeUnit.practice.map((q) => {

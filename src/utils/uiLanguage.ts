@@ -34,7 +34,7 @@ export const UI_LABELS = {
   navWordBank: { en: 'Word Bank & Dictionary', sd: 'لفظن جو ذخيرو ۽ ڊڪشنري' },
   navMistakes: { en: 'Mistake Notebook', sd: 'غلطين جي ڪاپي' },
   navDailyTest: { en: 'Daily Test', sd: 'روزانو ٽيسٽ' },
-  navProgress: { en: 'Student Progress', sd: 'شاگرد جي ترقي' },
+  navProgress: { en: 'Scores & Resume Backup', sd: 'اسڪور ۽ ريزيوم بيڪ اپ' },
   navAbout: { en: 'About', sd: 'تعارف' },
 
   // Header & Mobile Nav short labels
